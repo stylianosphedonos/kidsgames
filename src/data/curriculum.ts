@@ -1,0 +1,111 @@
+import type { GradeId, Question, SubjectId, Topic } from "./types";
+import { bundledTopics } from "./bundled";
+import { getTopics } from "../lib/content";
+import { seededShuffle } from "../lib/random";
+
+// Original exercises for the Cyprus primary skills practiced on school
+// platforms: letters, syllables, spelling, comprehension, grammar, number
+// bonds, place value, the 2/5/10 times tables, angles, area, primes,
+// LCM/GCD, decimals, percentages and ratios. Passages are not copied
+// from the textbooks.
+
+function assertCurriculum(list: Topic[]) {
+  const ids = new Set<string>();
+  for (const topic of list) {
+    if (ids.has(topic.id)) throw new Error(`Duplicate topic ${topic.id}`);
+    ids.add(topic.id);
+    if (topic.subject !== "language" && topic.subject !== "maths") {
+      throw new Error(`${topic.id} has subject ${topic.subject}`);
+    }
+    if (topic.questions.length !== 5) {
+      throw new Error(`${topic.id} has ${topic.questions.length} questions`);
+    }
+    topic.questions.forEach((question, index) => checkQuestion(topic.id, index, question));
+  }
+}
+
+function checkQuestion(topicId: string, index: number, question: Question) {
+  const where = `${topicId}#${index}`;
+  if (!question.prompt.trim() || !question.why.trim()) throw new Error(`${where} missing copy`);
+  if (question.kind === "choice") {
+    if (question.options.length < 2) throw new Error(`${where} options`);
+    if (question.answer < 0 || question.answer >= question.options.length) throw new Error(`${where} answer`);
+    if (new Set(question.options).size !== question.options.length) throw new Error(`${where} duplicate options`);
+  }
+  if (question.kind === "multi") {
+    if (question.answers.length < 2) throw new Error(`${where} multi`);
+    if (new Set(question.answers).size !== question.answers.length) throw new Error(`${where} duplicate answers`);
+    for (const answer of question.answers) {
+      if (answer < 0 || answer >= question.options.length) throw new Error(`${where} multi range`);
+    }
+  }
+  if (question.kind === "match" && question.pairs.length < 2) throw new Error(`${where} match`);
+  if (question.kind === "bonds") {
+    if (question.pairs.length < 2) throw new Error(`${where} bonds`);
+    for (const [left, right] of question.pairs) {
+      if (left + right !== question.target) throw new Error(`${where} ${left}+${right}!=${question.target}`);
+    }
+  }
+  if (question.kind === "order" && question.parts.length < 2) throw new Error(`${where} order`);
+  if (question.kind === "input" && question.answers.length < 1) throw new Error(`${where} input`);
+}
+
+assertCurriculum(bundledTopics);
+
+export function topicsFor(grade: GradeId, subject: SubjectId): Topic[] {
+  return getTopics().filter((topic) => topic.grade === grade && topic.subject === subject);
+}
+
+export function dailyTopic(grade: GradeId, date: string): Topic {
+  const language = getTopics()
+    .filter((topic) => topic.grade === grade && topic.subject === "language")
+    .flatMap((topic) => topic.questions);
+  const maths = getTopics()
+    .filter((topic) => topic.grade === grade && topic.subject === "maths")
+    .flatMap((topic) => topic.questions);
+  const languageCount = Math.min(Number(date.slice(-1)) % 2 === 0 ? 3 : 2, language.length);
+  const mathCount = Math.min(5 - languageCount, maths.length);
+  const picked = [
+    ...seededShuffle(language, `${date}:${grade}:language`).slice(0, languageCount),
+    ...seededShuffle(maths, `${date}:${grade}:maths`).slice(0, mathCount),
+  ];
+  return {
+    id: `daily-${grade}-${date}`,
+    grade,
+    subject: "mixed",
+    title: "Η εξάσκηση της ημέρας",
+    skill: "Λίγη γλώσσα, λίγα μαθηματικά",
+    emoji: "☀️",
+    lesson: "Πέντε σύντομες ερωτήσεις από την τάξη σου. Ό,τι τελειώσεις σήμερα μετράει στον στόχο της ημέρας.",
+    questions: seededShuffle(picked, `${date}:${grade}:mix`),
+  };
+}
+
+export function getTopic(id: string, grade: GradeId): Topic | undefined {
+  const prefix = `daily-${grade}-`;
+  if (id.startsWith(prefix)) {
+    const date = id.slice(prefix.length);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
+    return dailyTopic(grade, date);
+  }
+  return getTopics().find((topic) => topic.id === id && topic.grade === grade);
+}
+
+export function suggestedTopic(grade: GradeId, progress: Record<string, { stars: number } | undefined>): Topic | undefined {
+  const list = getTopics().filter((topic) => topic.grade === grade);
+  if (list.length === 0) return undefined;
+  const open = list.find((topic) => {
+    const stars = progress[topic.id]?.stars ?? 0;
+    return stars > 0 && stars < topic.questions.length * 3;
+  });
+  if (open) return open;
+  return list.find((topic) => (progress[topic.id]?.stars ?? 0) === 0) ?? list[0];
+}
+
+export function nextTopic(topic: Topic): Topic | undefined {
+  if (topic.subject === "mixed") return undefined;
+  const list = topicsFor(topic.grade, topic.subject);
+  const index = list.findIndex((item) => item.id === topic.id);
+  if (index < 0) return undefined;
+  return list[index + 1];
+}

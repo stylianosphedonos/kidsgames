@@ -1,0 +1,653 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { BondsQ, MatchQ, OrderQ, Topic } from "../data/types";
+import { nextTopic } from "../data/curriculum";
+import { meterStars, praise, resultCopy } from "../lib/format";
+import { matchesAnswer } from "../lib/format";
+import { fill, useI18n } from "../lib/i18n";
+import { localizeTopic } from "../lib/localize";
+import { joinedParts, maxStars, prepareQuestion, revealText } from "../lib/questions";
+import { recordSession } from "../lib/progress";
+import { seededShuffle } from "../lib/random";
+import { questionSpeech, speak, stopSpeak } from "../lib/speech";
+import { LanguageSwitch } from "../components/LanguageSwitch";
+import { Stars } from "../components/Stars";
+
+type Status = "idle" | "retry" | "correct" | "shown";
+
+export function Play({
+  topic,
+  onExit,
+  onPlay,
+}: {
+  topic: Topic;
+  onExit: () => void;
+  onPlay: (id: string) => void;
+}) {
+  const [run, setRun] = useState(0);
+  return (
+    <PlaySession
+      key={`${topic.id}-${run}`}
+      topic={topic}
+      onExit={onExit}
+      onReplay={() => setRun((value) => value + 1)}
+      onNext={onPlay}
+    />
+  );
+}
+
+function PlaySession({
+  topic,
+  onExit,
+  onReplay,
+  onNext,
+}: {
+  topic: Topic;
+  onExit: () => void;
+  onReplay: () => void;
+  onNext: (id: string) => void;
+}) {
+  const { locale, t } = useI18n();
+  const [seed] = useState(() => Math.random().toString(36).slice(2));
+  const questions = useMemo(
+    () => topic.questions.map((question, index) => prepareQuestion(question, `${seed}-${index}`)),
+    [topic, seed],
+  );
+  const [index, setIndex] = useState(0);
+  const [wrongs, setWrongs] = useState(0);
+  const [status, setStatus] = useState<Status>("idle");
+  const [stars, setStars] = useState<number[]>([]);
+  const [pickedWrong, setPickedWrong] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [draft, setDraft] = useState("");
+  const [hint, setHint] = useState("");
+  const [finished, setFinished] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const locked = useRef(false);
+  const saved = useRef(false);
+  const question = questions[index];
+
+  useEffect(() => {
+    locked.current = false;
+  }, [index]);
+
+  useEffect(() => () => stopSpeak(), []);
+
+  useEffect(() => {
+    stopSpeak();
+  }, [index, finished]);
+
+  function exit() {
+    stopSpeak();
+    onExit();
+  }
+
+  function succeed() {
+    if (locked.current) return;
+    locked.current = true;
+    setStars((current) => [...current, wrongs === 0 ? 3 : 2]);
+    setStatus("correct");
+    setHint("");
+  }
+
+  function reveal() {
+    if (locked.current) return;
+    locked.current = true;
+    setStars((current) => [...current, 0]);
+    setStatus("shown");
+    setHint("");
+  }
+
+  function awardBoard(slips: number) {
+    if (locked.current) return;
+    locked.current = true;
+    const earned = slips === 0 ? 3 : slips <= 2 ? 2 : 1;
+    setStars((current) => [...current, earned]);
+    setStatus("correct");
+    setHint("");
+  }
+
+  function failOrReveal() {
+    if (wrongs >= 1) reveal();
+    else {
+      setWrongs(1);
+      setStatus("retry");
+    }
+  }
+
+  function pickChoice(option: number) {
+    if (!question || question.kind !== "choice") return;
+    if (status === "correct" || status === "shown" || option === pickedWrong) return;
+    if (option === question.answer) succeed();
+    else {
+      setPickedWrong(option);
+      failOrReveal();
+    }
+  }
+
+  function submitMulti() {
+    if (!question || question.kind !== "multi") return;
+    if (status === "correct" || status === "shown") return;
+    if (selected.length === 0) {
+      setHint(t.pickOne);
+      return;
+    }
+    const want = [...question.answers].sort((left, right) => left - right);
+    const got = [...selected].sort((left, right) => left - right);
+    const same = want.length === got.length && want.every((value, position) => value === got[position]);
+    if (same) succeed();
+    else failOrReveal();
+  }
+
+  function submitNumber() {
+    if (!question || question.kind !== "input") return;
+    if (status === "correct" || status === "shown") return;
+    if (!draft.trim()) {
+      setHint(t.typeNumber);
+      return;
+    }
+    if (matchesAnswer(draft, question.answers)) succeed();
+    else failOrReveal();
+  }
+
+  function pushDigit(char: string) {
+    if (status === "correct" || status === "shown") return;
+    setDraft((current) => {
+      if (current.length >= 6) return current;
+      if (char === "," && (current.includes(",") || current.length === 0)) {
+        return current.length === 0 ? "0," : current;
+      }
+      return current + char;
+    });
+    setHint("");
+  }
+
+  function advance() {
+    stopSpeak();
+    if (index + 1 >= questions.length) {
+      if (!saved.current) {
+        saved.current = true;
+        recordSession(topic.id, stars.reduce((sum, value) => sum + value, 0));
+      }
+      setFinished(true);
+      return;
+    }
+    setIndex((value) => value + 1);
+    setWrongs(0);
+    setStatus("idle");
+    setPickedWrong(null);
+    setSelected([]);
+    setDraft("");
+    setHint("");
+  }
+
+  function askLeave() {
+    if (stars.length === 0 && status === "idle") exit();
+    else setLeaving(true);
+  }
+
+  const showComma = question?.kind === "input" && question.answers.some((answer) => answer.includes(",") || answer.includes("."));
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (finished || leaving || !question) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (question.kind === "choice" && status !== "correct" && status !== "shown" && event.key >= "1" && event.key <= "9") {
+        const number = Number(event.key);
+        if (number <= question.options.length) pickChoice(number - 1);
+      }
+      if (question.kind === "input" && status !== "correct" && status !== "shown") {
+        if (event.key >= "0" && event.key <= "9") {
+          event.preventDefault();
+          pushDigit(event.key);
+        } else if ((event.key === "," || event.key === ".") && showComma) {
+          event.preventDefault();
+          pushDigit(",");
+        } else if (event.key === "Backspace") {
+          event.preventDefault();
+          setDraft((current) => current.slice(0, -1));
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          submitNumber();
+        }
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (!question) {
+    return (
+      <div className="shell narrow">
+        <main className="card result">
+          <h1>{t.emptyTopic}</h1>
+          <button type="button" className="primary" onClick={exit}>
+            {t.back}
+          </button>
+        </main>
+      </div>
+    );
+  }
+
+  if (finished) {
+    const total = stars.reduce((sum, value) => sum + value, 0);
+    const max = maxStars(questions.length);
+    const copy = resultCopy(topic.grade, total, max);
+    const nextRaw = nextTopic(topic);
+    const next = nextRaw ? localizeTopic(nextRaw, locale) : undefined;
+    return (
+      <div className="shell narrow">
+        <main className="card result">
+          <p className="result-emoji" aria-hidden="true">{topic.emoji}</p>
+          <h1>{copy.title}</h1>
+          <Stars value={meterStars(total, max)} />
+          <p className="score">{fill(t.starsOf, { total, max })}</p>
+          <p>{copy.text}</p>
+          <p className="fine">{t.bestScore}</p>
+          <div className="actions stack">
+            {next && (
+              <button type="button" className="primary" onClick={() => onNext(next.id)}>
+                {fill(t.nextTopic, { title: next.title })}
+              </button>
+            )}
+            <button type="button" className="ghost" onClick={onReplay}>
+              {t.playAgain}
+            </button>
+            <button type="button" className="ghost" onClick={exit}>
+              {t.board}
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const compact = question.kind === "choice" && question.options.every((option) => option.length <= 14);
+  const earned = stars[index] ?? 0;
+
+  return (
+    <div className="shell narrow play" data-grade={topic.grade}>
+      <header className="playbar">
+        <button type="button" className="ghost slim" onClick={askLeave}>
+          {t.board}
+        </button>
+        <div className="play-title">
+          <p className="kicker">{topic.emoji} {topic.title}</p>
+          <p>{fill(t.questionOf, { current: index + 1, total: questions.length })}</p>
+        </div>
+        <LanguageSwitch />
+        <p className="stat">★ {stars.reduce((sum, value) => sum + value, 0)}</p>
+      </header>
+      <div className="bar" aria-hidden="true">
+        <span style={{ width: `${(index / questions.length) * 100}%` }} />
+      </div>
+      {leaving && (
+        <div className="leave">
+          <p>{t.leaveAsk}</p>
+          <div className="actions">
+            <button type="button" className="ghost" onClick={() => setLeaving(false)}>
+              {t.staying}
+            </button>
+            <button type="button" className="primary" onClick={exit}>
+              {t.leaving}
+            </button>
+          </div>
+        </div>
+      )}
+      <article className="card">
+        {index === 0 && (
+          <aside className="lesson">
+            <strong>{t.remember} </strong>
+            {topic.lesson}
+          </aside>
+        )}
+        {"passage" in question && question.passage && <p className="passage">{question.passage}</p>}
+        <div className="prompt-row">
+          <h2 className="prompt">{question.prompt}</h2>
+          <button type="button" className="icon-btn" onClick={() => speak(questionSpeech(question))}>
+            {t.listen}
+          </button>
+        </div>
+        {question.kind === "choice" && (
+          <div className={compact ? "options compact" : "options"}>
+            {question.options.map((option, optionIndex) => {
+              const settled = status === "correct" || status === "shown";
+              const correct = settled && optionIndex === question.answer;
+              const wrong = optionIndex === pickedWrong && !correct;
+              return (
+                <button
+                  key={`${optionIndex}-${option}`}
+                  type="button"
+                  className={correct ? "option correct" : wrong ? "option wrong" : "option"}
+                  disabled={settled || wrong}
+                  onClick={() => pickChoice(optionIndex)}
+                >
+                  {option}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {question.kind === "multi" && (
+          <div className="options">
+            {question.options.map((option, optionIndex) => {
+              const on = selected.includes(optionIndex);
+              const settled = status === "correct" || status === "shown";
+              const should = question.answers.includes(optionIndex);
+              const marked = settled && should ? " correct" : settled && on && !should ? " wrong" : on ? " on" : "";
+              return (
+                <button
+                  key={`${optionIndex}-${option}`}
+                  type="button"
+                  className={`option${marked}`}
+                  aria-pressed={on}
+                  disabled={settled}
+                  onClick={() => {
+                    if (settled) return;
+                    setSelected((current) =>
+                      current.includes(optionIndex)
+                        ? current.filter((value) => value !== optionIndex)
+                        : [...current, optionIndex],
+                    );
+                    setHint("");
+                  }}
+                >
+                  {option}
+                </button>
+              );
+            })}
+            {status !== "correct" && status !== "shown" && (
+              <button type="button" className="primary" onClick={submitMulti}>
+                {t.check}
+              </button>
+            )}
+          </div>
+        )}
+        {question.kind === "match" && (
+          <MatchBoard key={index} question={question} seed={`${seed}-match-${index}`} onSolved={awardBoard} />
+        )}
+        {question.kind === "bonds" && (
+          <BondsBoard key={index} question={question} seed={`${seed}-bonds-${index}`} onSolved={awardBoard} />
+        )}
+        {question.kind === "order" && (
+          <OrderBoard
+            key={`${index}-${wrongs}`}
+            question={question}
+            seed={`${seed}-order-${index}`}
+            onResult={(ok) => {
+              if (ok) succeed();
+              else failOrReveal();
+            }}
+          />
+        )}
+        {question.kind === "input" && (
+          <div className="number-pad">
+            <input className="draft" readOnly inputMode="none" aria-label={t.yourAnswer} value={draft} placeholder="—" />
+            {status !== "correct" && status !== "shown" && (
+              <>
+                <div className="keypad">
+                  {["1", "2", "3", "4", "5", "6", "7", "8", "9", showComma ? "," : "", "0", "⌫"].map((key) =>
+                    key ? (
+                      <button
+                        key={key}
+                        type="button"
+                        className="key"
+                        onClick={() => {
+                          if (key === "⌫") setDraft((current) => current.slice(0, -1));
+                          else pushDigit(key);
+                        }}
+                      >
+                        {key === "⌫" ? "←" : key}
+                      </button>
+                    ) : (
+                      <span key="blank" className="key spacer" />
+                    ),
+                  )}
+                </div>
+                <button type="button" className="primary" onClick={submitNumber}>
+                  {t.check}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {hint && status === "idle" && <p className="feedback bad">{hint}</p>}
+        {status === "retry" && <p className="feedback bad">{t.notYet}</p>}
+        {status === "correct" && (
+          <p className="feedback good" aria-live="polite">
+            <strong>
+              {praise(topic.grade, earned)} +{earned}
+            </strong>
+            <span>{question.why}</span>
+          </p>
+        )}
+        {status === "shown" && (
+          <p className="feedback shown" aria-live="polite">
+            <strong>{fill(t.theAnswer, { answer: revealText(question) })}</strong>
+            <span>{question.why}</span>
+          </p>
+        )}
+        <div className="actions">
+          {status === "retry" && question.kind !== "match" && question.kind !== "bonds" && (
+            <button type="button" className="ghost" onClick={reveal}>
+              {t.showAnswer}
+            </button>
+          )}
+          {(status === "correct" || status === "shown") && (
+            <button type="button" className="primary" onClick={advance}>
+              {index + 1 === questions.length ? t.seeResult : t.continue}
+            </button>
+          )}
+        </div>
+      </article>
+    </div>
+  );
+}
+
+function MatchBoard({ question, seed, onSolved }: { question: MatchQ; seed: string; onSolved: (slips: number) => void }) {
+  const { t } = useI18n();
+  const lefts = useMemo(
+    () => seededShuffle(question.pairs.map((pair, index) => ({ text: pair[0], index })), `${seed}-l`),
+    [question, seed],
+  );
+  const rights = useMemo(
+    () => seededShuffle(question.pairs.map((pair, index) => ({ text: pair[1], index })), `${seed}-r`),
+    [question, seed],
+  );
+  const [leftPick, setLeftPick] = useState<number | null>(null);
+  const [solved, setSolved] = useState<number[]>([]);
+  const [slips, setSlips] = useState(0);
+  const [miss, setMiss] = useState(0);
+  const reported = useRef(false);
+
+  function chooseRight(pairIndex: number) {
+    if (leftPick === null || solved.includes(pairIndex)) return;
+    if (pairIndex === leftPick) {
+      const next = [...solved, pairIndex];
+      setSolved(next);
+      setLeftPick(null);
+      if (next.length === question.pairs.length && !reported.current) {
+        reported.current = true;
+        onSolved(slips);
+      }
+    } else {
+      setSlips((value) => value + 1);
+      setLeftPick(null);
+      setMiss((value) => value + 1);
+    }
+  }
+
+  return (
+    <div>
+      <p className="fine">{t.matchHint}</p>
+      {miss > 0 && solved.length < question.pairs.length && <p className="feedback bad">{t.wrongPair}</p>}
+      <div className={miss > 0 ? "match shake" : "match"} key={miss}>
+        <div className="match-col">
+          {lefts.map((item) => (
+            <button
+              key={`l-${item.index}`}
+              type="button"
+              className={solved.includes(item.index) ? "option correct" : leftPick === item.index ? "option on" : "option"}
+              disabled={solved.includes(item.index)}
+              onClick={() => {
+                if (!solved.includes(item.index)) setLeftPick(item.index);
+              }}
+            >
+              {item.text}
+            </button>
+          ))}
+        </div>
+        <div className="match-col">
+          {rights.map((item) => (
+            <button
+              key={`r-${item.index}`}
+              type="button"
+              className={solved.includes(item.index) ? "option correct" : "option"}
+              disabled={solved.includes(item.index) || leftPick === null}
+              onClick={() => chooseRight(item.index)}
+            >
+              {item.text}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BondsBoard({ question, seed, onSolved }: { question: BondsQ; seed: string; onSolved: (slips: number) => void }) {
+  const { t } = useI18n();
+  const tiles = useMemo(() => {
+    const flat = question.pairs.flatMap((pair, pairIndex) => [
+      { value: pair[0], pairIndex, slot: 0 },
+      { value: pair[1], pairIndex, slot: 1 },
+    ]);
+    return seededShuffle(flat, seed);
+  }, [question, seed]);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [done, setDone] = useState<number[]>([]);
+  const [slips, setSlips] = useState(0);
+  const [flash, setFlash] = useState(0);
+  const reported = useRef(false);
+
+  function tap(index: number) {
+    if (done.includes(index)) return;
+    if (picked === null) {
+      setPicked(index);
+      return;
+    }
+    if (picked === index) {
+      setPicked(null);
+      return;
+    }
+    const first = tiles[picked];
+    const second = tiles[index];
+    if (first.pairIndex === second.pairIndex) {
+      const next = [...done, picked, index];
+      setDone(next);
+      setPicked(null);
+      if (next.length === tiles.length && !reported.current) {
+        reported.current = true;
+        onSolved(slips);
+      }
+    } else {
+      setSlips((value) => value + 1);
+      setPicked(null);
+      setFlash((value) => value + 1);
+    }
+  }
+
+  return (
+    <div>
+      {flash > 0 && done.length < tiles.length && (
+        <p className="feedback bad">{fill(t.wrongBond, { target: question.target })}</p>
+      )}
+      <div className={flash > 0 ? "tile-grid shake" : "tile-grid"} key={flash}>
+      {tiles.map((tile, index) => (
+        <button
+          key={`${tile.pairIndex}-${tile.slot}`}
+          type="button"
+          className={done.includes(index) ? "tile locked" : picked === index ? "tile picked" : "tile"}
+          disabled={done.includes(index)}
+          onClick={() => tap(index)}
+        >
+          {tile.value}
+        </button>
+      ))}
+      </div>
+    </div>
+  );
+}
+
+function OrderBoard({
+  question,
+  seed,
+  onResult,
+}: {
+  question: OrderQ;
+  seed: string;
+  onResult: (ok: boolean) => void;
+}) {
+  const chips = useMemo(() => {
+    const tagged = question.parts.map((text, index) => ({ text, index }));
+    const shuffled = seededShuffle(tagged, seed);
+    if (shuffled.length > 1 && shuffled.every((chip, index) => chip.index === index)) {
+      const copy = shuffled.slice();
+      [copy[0], copy[1]] = [copy[1], copy[0]];
+      return copy;
+    }
+    return shuffled;
+  }, [question, seed]);
+  const [picked, setPicked] = useState<number[]>([]);
+  const { t } = useI18n();
+  const [note, setNote] = useState("");
+  const built = picked.map((index) => chips[index].text);
+
+  return (
+    <div className="order">
+      <p className="built" aria-live="polite">
+        {built.length === 0 ? t.orderHint : joinedParts(built, question.join)}
+      </p>
+      <div className="chips">
+        {chips.map((chip, index) => (
+          <button
+            key={chip.index}
+            type="button"
+            className="chip"
+            disabled={picked.includes(index)}
+            onClick={() => {
+              setPicked((current) => [...current, index]);
+              setNote("");
+            }}
+          >
+            {chip.text}
+          </button>
+        ))}
+      </div>
+      {note && <p className="feedback bad">{note}</p>}
+      <div className="actions">
+        <button
+          type="button"
+          className="ghost"
+          disabled={picked.length === 0}
+          onClick={() => setPicked((current) => current.slice(0, -1))}
+        >
+          {t.delete}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            if (picked.length !== chips.length) {
+              setNote(t.orderAll);
+              return;
+            }
+            const got = picked.map((position) => chips[position].index);
+            onResult(got.every((value, position) => value === position));
+          }}
+        >
+          {t.check}
+        </button>
+      </div>
+    </div>
+  );
+}
