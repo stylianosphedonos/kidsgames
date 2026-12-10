@@ -59,4 +59,8 @@ function farosContent(): Plugin {
 
 export default defineConfig({
   plugins: [react(), farosContent()],
+  preview: {
+    host: true,
+    allowedHosts: ["faroskids.onrender.com"],
+  },
 });
