@@ -105,13 +105,6 @@ export default function App() {
     );
   }
 
-  if (!profile) {
-    if (session?.role !== "parent") {
-      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} />;
-    }
-    return <Welcome onAdmin={openAdmin} />;
-  }
-
   if (view.name === "parent") {
     if (session?.role !== "parent") {
       return (
@@ -134,6 +127,13 @@ export default function App() {
         onAddChild={() => setView({ name: "add-child" })}
       />
     );
+  }
+
+  if (!profile) {
+    if (session?.role !== "parent") {
+      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} />;
+    }
+    return <Welcome onAdmin={openAdmin} />;
   }
 
   if (view.name === "stars") {
