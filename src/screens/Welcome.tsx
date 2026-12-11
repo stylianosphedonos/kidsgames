@@ -7,6 +7,25 @@ import { avatarLabel, gradeCopy } from "../lib/labels";
 import { createProfile } from "../lib/progress";
 import { Brand, Logo } from "../components/Logo";
 
+export function StartGate({ onParent, onAdmin }: { onParent: () => void; onAdmin: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="shell narrow">
+      <header className="topbar">
+        <Brand onRegister={onAdmin} onParents={onParent} />
+      </header>
+      <main className="panel gate">
+        <p className="kicker">{t.parents}</p>
+        <h1>{t.needParentTitle}</h1>
+        <p className="lede">{t.needParentLede}</p>
+        <button type="button" className="primary" onClick={onParent}>
+          {t.parents}
+        </button>
+      </main>
+    </div>
+  );
+}
+
 export function Welcome({
   onAdmin,
   onCancel,

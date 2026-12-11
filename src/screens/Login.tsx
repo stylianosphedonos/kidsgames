@@ -7,18 +7,13 @@ export function Login({
   role,
   onCancel,
   onSuccess,
-  onAdmin,
 }: {
   role: Role;
   onCancel: () => void;
   onSuccess: () => void;
-  onAdmin?: () => void;
 }) {
   if (role === "admin" && !hasAdmin()) {
     return <SetupAdmin onCancel={onCancel} onSuccess={onSuccess} />;
-  }
-  if (role === "parent" && !hasAdmin()) {
-    return <NeedAdmin onCancel={onCancel} onAdmin={onAdmin} />;
   }
   return <SignIn role={role} onCancel={onCancel} onSuccess={onSuccess} />;
 }
@@ -99,35 +94,6 @@ function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: 
   );
 }
 
-function NeedAdmin({ onCancel, onAdmin }: { onCancel: () => void; onAdmin?: () => void }) {
-  const { t } = useI18n();
-  return (
-    <div className="shell narrow">
-      <header className="topbar">
-        <Brand />
-        <button type="button" className="ghost slim" onClick={onCancel}>
-          {t.back}
-        </button>
-      </header>
-      <main className="panel gate">
-        <p className="kicker">{t.parents}</p>
-        <h1>{t.needAdminTitle}</h1>
-        <p className="lede">{t.needAdminLede}</p>
-        <div className="actions">
-          {onAdmin && (
-            <button type="button" className="primary" onClick={onAdmin}>
-              {t.openAdmin}
-            </button>
-          )}
-          <button type="button" className="ghost" onClick={onCancel}>
-            {t.back}
-          </button>
-        </div>
-      </main>
-    </div>
-  );
-}
-
 function SignIn({
   role,
   onCancel,
@@ -139,10 +105,14 @@ function SignIn({
 }) {
   const { t } = useI18n();
   const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const title = role === "admin" ? t.adminLogin : t.parentLogin;
+  const [joining, setJoining] = useState(false);
+  const registering = role === "parent" && joining;
+  const title = role === "admin" ? t.adminLogin : registering ? t.parentRegister : t.parentLogin;
 
   return (
     <div className="shell narrow">
@@ -155,20 +125,29 @@ function SignIn({
       <main className="panel gate">
         <p className="kicker">{role === "admin" ? t.admin : t.adultsOnly}</p>
         <h1>{title}</h1>
-        <p className="lede">{role === "admin" ? t.adminLoginLede : t.parentLoginLede}</p>
+        <p className="lede">{role === "admin" ? t.adminLoginLede : registering ? t.parentRegisterLede : t.parentLoginLede}</p>
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            if (registering && password !== confirm) {
+              setError(t.mismatch);
+              return;
+            }
             setBusy(true);
-            void authenticate(username, password)
-              .then((account) => {
-                if (account.role !== role) {
-                  setError(role === "admin" ? t.wrongRoleAdmin : t.wrongRoleParent);
-                  return;
-                }
-                startSession(account.id);
-                onSuccess();
-              })
+            const done = registering
+              ? createAccount({ role: "parent", username, password, name }).then((id) => {
+                  startSession(id);
+                  onSuccess();
+                })
+              : authenticate(username, password).then((account) => {
+                  if (account.role !== role) {
+                    setError(role === "admin" ? t.wrongRoleAdmin : t.wrongRoleParent);
+                    return;
+                  }
+                  startSession(account.id);
+                  onSuccess();
+                });
+            void done
               .catch((reason: unknown) => {
                 setError(explain(reason));
               })
@@ -179,22 +158,45 @@ function SignIn({
             <span className="label">{t.username}</span>
             <input className="text-input" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} />
           </label>
+          {registering && (
+            <label className="field">
+              <span className="label">{t.displayName}</span>
+              <input className="text-input" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
+            </label>
+          )}
           <label className="field">
             <span className="label">{t.password}</span>
             <input
               className="text-input"
               type="password"
-              autoComplete="current-password"
+              autoComplete={registering ? "new-password" : "current-password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
           </label>
+          {registering && (
+            <label className="field">
+              <span className="label">{t.passwordAgain}</span>
+              <input className="text-input" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+            </label>
+          )}
           {error && <p className="feedback bad">{error}</p>}
           <button className="primary" type="submit" disabled={busy}>
-            {t.signIn}
+            {registering ? t.createAndEnter : t.signIn}
           </button>
         </form>
-        {role === "parent" && <p className="fine">{t.askAdmin}</p>}
+        {role === "parent" && (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              setJoining((value) => !value);
+              setError("");
+            }}
+          >
+            {registering ? t.signInInstead : t.registerInstead}
+          </button>
+        )}
       </main>
     </div>
   );

@@ -49,7 +49,6 @@ function PlaySession({
 }) {
   const { locale, t } = useI18n();
   const profile = useProfile();
-  const readsAloud = topic.grade === "a" || topic.grade === "b";
   const [seed] = useState(() => Math.random().toString(36).slice(2));
   const questions = useMemo(
     () => topic.questions.map((question, index) => prepareQuestion(question, `${seed}-${index}`)),
@@ -77,13 +76,8 @@ function PlaySession({
   useEffect(() => () => stopSpeak(), []);
 
   useEffect(() => {
-    if (!question || finished || !readsAloud) {
-      stopSpeak();
-      return;
-    }
-    speak(questionSpeech(question), 0.86);
-    return () => stopSpeak();
-  }, [question, finished, readsAloud]);
+    stopSpeak();
+  }, [index, finished]);
 
   function exit() {
     stopSpeak();

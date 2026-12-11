@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { SubjectId } from "../data/types";
 import { GRADES, SUBJECTS } from "../data/grades";
 import { dailyTopic, suggestedTopic, topicsFor } from "../data/curriculum";
+import { useSession } from "../lib/auth";
 import { useContentVersion } from "../lib/content";
 import { fill, useI18n } from "../lib/i18n";
 import { gradeCopy, subjectLabel } from "../lib/labels";
@@ -28,6 +29,8 @@ export function Dashboard({
   onAddChild: () => void;
 }) {
   const profile = useProfile();
+  const session = useSession();
+  const canEdit = session?.role === "parent";
   const { locale, t } = useI18n();
   useContentVersion();
   const [subject, setSubject] = useState<SubjectId>("language");
@@ -64,24 +67,31 @@ export function Dashboard({
           {grade.title} · {greekDate()}
         </p>
         <h1>{profile.name ? fill(t.helloName, { name: profile.name }) : t.hello} <AvatarFace value={profile.avatar} /></h1>
-        <ChildSwitch onAdd={onAddChild} />
-        <p className="label">{t.grade}</p>
-        <div className="grade-switch" role="group" aria-label={t.grade}>
-          {GRADES.map((item) => {
-            const shown = gradeCopy(item.id, t);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={profile.grade === item.id ? "pill on" : "pill"}
-                aria-pressed={profile.grade === item.id}
-                onClick={() => updateProfile({ grade: item.id })}
-              >
-                {shown.label}
-              </button>
-            );
-          })}
-        </div>
+        {canEdit && session ? (
+          <>
+            <p className="kicker">{fill(t.parentConnected, { name: session.name })}</p>
+            <ChildSwitch onAdd={onAddChild} />
+            <p className="label">{t.grade}</p>
+            <div className="grade-switch" role="group" aria-label={t.grade}>
+              {GRADES.map((item) => {
+                const shown = gradeCopy(item.id, t);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={profile.grade === item.id ? "pill on" : "pill"}
+                    aria-pressed={profile.grade === item.id}
+                    onClick={() => updateProfile({ grade: item.id })}
+                  >
+                    {shown.label}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <p className="fine">{t.lockedChild}</p>
+        )}
         <section className="today">
           <div className="goal">
             <p className="label">{t.dailyGoal}</p>

@@ -13,7 +13,7 @@ import { Login } from "./screens/Login";
 import { Parent } from "./screens/Parent";
 import { Play } from "./screens/Play";
 import { StarsView } from "./screens/Stars";
-import { Welcome } from "./screens/Welcome";
+import { StartGate, Welcome } from "./screens/Welcome";
 
 type View =
   | { name: "home" }
@@ -86,7 +86,7 @@ export default function App() {
     );
   }
 
-  if (view.name === "add-child") {
+  if (view.name === "add-child" && session?.role === "parent") {
     return <Welcome onAdmin={openAdmin} onCancel={() => setView({ name: "home" })} />;
   }
 
@@ -105,7 +105,12 @@ export default function App() {
     );
   }
 
-  if (!profile) return <Welcome onAdmin={openAdmin} />;
+  if (!profile) {
+    if (session?.role !== "parent") {
+      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} />;
+    }
+    return <Welcome onAdmin={openAdmin} />;
+  }
 
   if (view.name === "parent") {
     if (session?.role !== "parent") {
@@ -113,8 +118,7 @@ export default function App() {
         <Login
           role="parent"
           onCancel={() => setView({ name: "home" })}
-          onSuccess={() => undefined}
-          onAdmin={openAdmin}
+          onSuccess={() => setView({ name: "home" })}
         />
       );
     }
