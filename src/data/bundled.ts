@@ -3,6 +3,9 @@ import { languageTopics } from "./language";
 import { languageMore } from "./language.more";
 import { mathsTopics } from "./maths";
 import { mathsMore } from "./maths.more";
+import { waveTopics } from "./wave";
+import { wave2Topics } from "./wave2";
+import { wave3Topics } from "./wave3";
 import { worldTopics } from "./world";
 import type { Topic } from "./types";
 
@@ -13,4 +16,7 @@ export const bundledTopics: Topic[] = [
   ...mathsMore,
   ...worldTopics,
   ...historyTopics,
+  ...waveTopics,
+  ...wave2Topics,
+  ...wave3Topics,
 ];

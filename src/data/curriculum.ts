@@ -3,6 +3,9 @@ import { bundledTopics } from "./bundled";
 import { SUBJECTS } from "./grades";
 import { extraEnTopics } from "../i18n/topics.more.en";
 import { enTopics } from "../i18n/topics.en";
+import { waveEnTopics } from "../i18n/topics.wave.en";
+import { wave2EnTopics } from "../i18n/topics.wave2.en";
+import { wave3EnTopics } from "../i18n/topics.wave3.en";
 import { getTopics } from "../lib/content";
 import { seededShuffle } from "../lib/random";
 
@@ -52,7 +55,7 @@ function checkQuestion(topicId: string, index: number, question: Question) {
 }
 
 function assertEnglish(list: Topic[]) {
-  const english = { ...enTopics, ...extraEnTopics };
+  const english = { ...enTopics, ...extraEnTopics, ...waveEnTopics, ...wave2EnTopics, ...wave3EnTopics };
   for (const topic of list) {
     const patch = english[topic.id];
     if (!patch?.title?.trim() || !patch.skill?.trim() || !patch.lesson?.trim()) {

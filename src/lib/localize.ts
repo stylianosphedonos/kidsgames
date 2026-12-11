@@ -2,9 +2,12 @@ import { bundledTopics } from "../data/bundled";
 import type { Question, Topic } from "../data/types";
 import { extraEnTopics } from "../i18n/topics.more.en";
 import { enTopics as writtenTopics, type QuestionCopy } from "../i18n/topics.en";
+import { waveEnTopics } from "../i18n/topics.wave.en";
+import { wave2EnTopics } from "../i18n/topics.wave2.en";
+import { wave3EnTopics } from "../i18n/topics.wave3.en";
 import { getLocale, t, type Locale } from "./i18n";
 
-const enTopics = { ...writtenTopics, ...extraEnTopics };
+const enTopics = { ...writtenTopics, ...extraEnTopics, ...waveEnTopics, ...wave2EnTopics, ...wave3EnTopics };
 
 const byGreek = new Map<string, QuestionCopy>();
 
