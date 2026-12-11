@@ -6,9 +6,10 @@ import { matchesAnswer } from "../lib/format";
 import { fill, useI18n } from "../lib/i18n";
 import { localizeTopic } from "../lib/localize";
 import { joinedParts, maxStars, prepareQuestion, revealText } from "../lib/questions";
-import { recordSession } from "../lib/progress";
+import { recordSession, useProfile } from "../lib/progress";
 import { seededShuffle } from "../lib/random";
 import { questionSpeech, speak, stopSpeak } from "../lib/speech";
+import { AvatarFace } from "../components/AvatarFace";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { Stars } from "../components/Stars";
 
@@ -47,6 +48,8 @@ function PlaySession({
   onNext: (id: string) => void;
 }) {
   const { locale, t } = useI18n();
+  const profile = useProfile();
+  const readsAloud = topic.grade === "a" || topic.grade === "b";
   const [seed] = useState(() => Math.random().toString(36).slice(2));
   const questions = useMemo(
     () => topic.questions.map((question, index) => prepareQuestion(question, `${seed}-${index}`)),
@@ -60,6 +63,7 @@ function PlaySession({
   const [selected, setSelected] = useState<number[]>([]);
   const [draft, setDraft] = useState("");
   const [hint, setHint] = useState("");
+  const [showHint, setShowHint] = useState(false);
   const [finished, setFinished] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const locked = useRef(false);
@@ -73,8 +77,13 @@ function PlaySession({
   useEffect(() => () => stopSpeak(), []);
 
   useEffect(() => {
-    stopSpeak();
-  }, [index, finished]);
+    if (!question || finished || !readsAloud) {
+      stopSpeak();
+      return;
+    }
+    speak(questionSpeech(question), 0.86);
+    return () => stopSpeak();
+  }, [question, finished, readsAloud]);
 
   function exit() {
     stopSpeak();
@@ -178,6 +187,7 @@ function PlaySession({
     setSelected([]);
     setDraft("");
     setHint("");
+    setShowHint(false);
   }
 
   function askLeave() {
@@ -228,20 +238,41 @@ function PlaySession({
     );
   }
 
+  const points = stars.reduce((sum, value) => sum + value, 0);
+  const correct = stars.filter((value) => value > 0).length;
+
   if (finished) {
-    const total = stars.reduce((sum, value) => sum + value, 0);
     const max = maxStars(questions.length);
-    const copy = resultCopy(topic.grade, total, max);
+    const copy = resultCopy(topic.grade, points, max);
     const nextRaw = nextTopic(topic);
     const next = nextRaw ? localizeTopic(nextRaw, locale) : undefined;
     return (
       <div className="shell narrow">
         <main className="card result">
-          <p className="result-emoji" aria-hidden="true">{topic.emoji}</p>
+          <div className="result-hero">
+            <p className="result-emoji" aria-hidden="true">{topic.emoji}</p>
+            <p className="celebrate" aria-hidden="true">
+              <span>★</span>
+              <span>✦</span>
+              <span>★</span>
+              <span>✦</span>
+              <span>★</span>
+            </p>
+          </div>
+          {profile && (
+            <p className="result-player">
+              <span className="result-face">
+                <AvatarFace value={profile.avatar} />
+              </span>
+              <span>{profile.name ? fill(t.youDidIt, { name: profile.name }) : t.hello}</span>
+            </p>
+          )}
           <h1>{copy.title}</h1>
-          <Stars value={meterStars(total, max)} />
+          <Stars value={meterStars(points, max)} />
           <p className="score">
-            {fill(t.pointsOf, { points: total === 1 ? t.onePoint : fill(t.manyPoints, { count: total }), max })}
+            {fill(t.correctOf, { count: correct, total: questions.length })}
+            {" · "}
+            {fill(t.pointsOf, { points: points === 1 ? t.onePoint : fill(t.manyPoints, { count: points }), max })}
           </p>
           <p className="fine">{fill(t.pointsNote, { count: questions.length })}</p>
           <p className="fine">{fill(t.starGuide, starThresholds(max))}</p>
@@ -279,7 +310,16 @@ function PlaySession({
           <p>{fill(t.questionOf, { current: index + 1, total: questions.length })}</p>
         </div>
         <LanguageSwitch />
-        <p className="stat">★ {stars.reduce((sum, value) => sum + value, 0)}</p>
+        {profile && (
+          <p className="stat who">
+            <span className="who-face">
+              <AvatarFace value={profile.avatar} />
+            </span>
+            <span className="who-name">{profile.name || t.hello}</span>
+          </p>
+        )}
+        <p className="stat">{fill(t.correctOf, { count: correct, total: questions.length })}</p>
+        <p className="stat">★ {points}</p>
       </header>
       <div className="bar" aria-hidden="true">
         <span style={{ width: `${(index / questions.length) * 100}%` }} />
@@ -414,28 +454,45 @@ function PlaySession({
             )}
           </div>
         )}
-        {hint && status === "idle" && <p className="feedback bad">{hint}</p>}
-        {status === "retry" && (
-          <p className="feedback bad" aria-live="polite">
-            <strong>{t.notYet}</strong>
-            <span>{question.why}</span>
-          </p>
-        )}
-        {status === "correct" && (
-          <p className="feedback good" aria-live="polite">
-            <strong>
-              {praise(topic.grade, earned)} +{earned}
-            </strong>
-            <span>{question.why}</span>
-          </p>
-        )}
-        {status === "shown" && (
-          <p className="feedback shown" aria-live="polite">
-            <strong>{fill(t.theAnswer, { answer: revealText(question) })}</strong>
-            <span>{question.why}</span>
-          </p>
-        )}
+        <div className="feedback-slot" aria-live="polite">
+          {status === "idle" && hint && !showHint && (
+            <p className="feedback bad">
+              <strong>{hint}</strong>
+            </p>
+          )}
+          {status === "idle" && showHint && !hint && (
+            <p className="feedback shown">
+              <strong>{t.hint}</strong>
+              <span>{question.why}</span>
+            </p>
+          )}
+          {status === "retry" && (
+            <p className="feedback bad">
+              <strong>{t.notYet}</strong>
+              <span>{question.why}</span>
+            </p>
+          )}
+          {status === "correct" && (
+            <p className="feedback good">
+              <strong>
+                {praise(topic.grade, earned)} +{earned}
+              </strong>
+              <span>{question.why}</span>
+            </p>
+          )}
+          {status === "shown" && (
+            <p className="feedback shown">
+              <strong>{fill(t.theAnswer, { answer: revealText(question) })}</strong>
+              <span>{question.why}</span>
+            </p>
+          )}
+        </div>
         <div className="actions">
+          {status === "idle" && !showHint && (
+            <button type="button" className="ghost" onClick={() => setShowHint(true)}>
+              {t.hint}
+            </button>
+          )}
           {status === "retry" && question.kind !== "match" && question.kind !== "bonds" && (
             <button type="button" className="ghost" onClick={reveal}>
               {t.showAnswer}
@@ -488,9 +545,6 @@ function MatchBoard({ question, seed, onSolved }: { question: MatchQ; seed: stri
   return (
     <div>
       <p className="fine">{t.matchHint}</p>
-      <p className={miss > 0 && solved.length < question.pairs.length ? "feedback bad slot" : "feedback slot idle"} aria-live="polite">
-        {miss > 0 && solved.length < question.pairs.length ? t.wrongPair : ""}
-      </p>
       <div className={miss > 0 ? "match shake" : "match"} key={miss}>
         <div className="match-col">
           {lefts.map((item) => (
@@ -521,6 +575,9 @@ function MatchBoard({ question, seed, onSolved }: { question: MatchQ; seed: stri
           ))}
         </div>
       </div>
+      <p className={miss > 0 && solved.length < question.pairs.length ? "feedback bad slot" : "feedback slot idle"} aria-live="polite">
+        {miss > 0 && solved.length < question.pairs.length ? t.wrongPair : ""}
+      </p>
     </div>
   );
 }
@@ -569,9 +626,6 @@ function BondsBoard({ question, seed, onSolved }: { question: BondsQ; seed: stri
 
   return (
     <div>
-      <p className={flash > 0 && done.length < tiles.length ? "feedback bad slot" : "feedback slot idle"} aria-live="polite">
-        {flash > 0 && done.length < tiles.length ? fill(t.wrongBond, { target: question.target }) : ""}
-      </p>
       <div className={flash > 0 ? "tile-grid shake" : "tile-grid"} key={flash}>
       {tiles.map((tile, index) => (
         <button
@@ -585,6 +639,9 @@ function BondsBoard({ question, seed, onSolved }: { question: BondsQ; seed: stri
         </button>
       ))}
       </div>
+      <p className={flash > 0 && done.length < tiles.length ? "feedback bad slot" : "feedback slot idle"} aria-live="polite">
+        {flash > 0 && done.length < tiles.length ? fill(t.wrongBond, { target: question.target }) : ""}
+      </p>
     </div>
   );
 }

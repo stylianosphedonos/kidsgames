@@ -28,6 +28,7 @@ import {
   useProfile,
 } from "../lib/progress";
 import { AvatarFace } from "../components/AvatarFace";
+import { ChildSwitch } from "../components/ChildSwitch";
 import { Brand } from "../components/Logo";
 
 function kinds(copy: Copy): { id: Question["kind"]; label: string }[] {
@@ -946,6 +947,7 @@ function ChildPanel({
   return (
     <section className="panel admin-editor">
       <h2>{t.childHere}</h2>
+      <ChildSwitch />
       <p className="fine">{fill(t.starsInGrade, { stars: starWord(gradeStars(profile)), streak: streakLabel(streakCount(profile.days)) })}</p>
       <label className="field">
         <span className="label">{t.name}</span>

@@ -12,12 +12,15 @@ import { Dashboard } from "./screens/Dashboard";
 import { Login } from "./screens/Login";
 import { Parent } from "./screens/Parent";
 import { Play } from "./screens/Play";
+import { StarsView } from "./screens/Stars";
 import { Welcome } from "./screens/Welcome";
 
 type View =
   | { name: "home" }
   | { name: "play"; topicId: string; grade: GradeId; back: "home" | "admin" }
-  | { name: "parent" };
+  | { name: "parent" }
+  | { name: "stars" }
+  | { name: "add-child" };
 
 export default function App() {
   const profile = useProfile();
@@ -83,6 +86,10 @@ export default function App() {
     );
   }
 
+  if (view.name === "add-child") {
+    return <Welcome onAdmin={openAdmin} onCancel={() => setView({ name: "home" })} />;
+  }
+
   if (view.name === "play" && topic) {
     const back = view.back;
     const grade = view.grade;
@@ -120,9 +127,22 @@ export default function App() {
         }}
         onPlay={openTopic}
         onAdmin={openAdmin}
+        onAddChild={() => setView({ name: "add-child" })}
       />
     );
   }
 
-  return <Dashboard onPlay={openTopic} onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} />;
+  if (view.name === "stars") {
+    return <StarsView onExit={() => setView({ name: "home" })} onPlay={openTopic} onAdmin={openAdmin} />;
+  }
+
+  return (
+    <Dashboard
+      onPlay={openTopic}
+      onParent={() => setView({ name: "parent" })}
+      onAdmin={openAdmin}
+      onStars={() => setView({ name: "stars" })}
+      onAddChild={() => setView({ name: "add-child" })}
+    />
+  );
 }

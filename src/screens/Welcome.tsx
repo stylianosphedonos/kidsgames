@@ -7,7 +7,13 @@ import { avatarLabel, gradeCopy } from "../lib/labels";
 import { createProfile } from "../lib/progress";
 import { Brand, Logo } from "../components/Logo";
 
-export function Welcome({ onAdmin }: { onAdmin: () => void }) {
+export function Welcome({
+  onAdmin,
+  onCancel,
+}: {
+  onAdmin: () => void;
+  onCancel?: () => void;
+}) {
   const grades = useGrades();
   const { t } = useI18n();
   const [name, setName] = useState("");
@@ -18,11 +24,16 @@ export function Welcome({ onAdmin }: { onAdmin: () => void }) {
     <div className="shell">
       <header className="topbar">
         <Brand onRegister={onAdmin} />
+        {onCancel && (
+          <button type="button" className="ghost slim" onClick={onCancel}>
+            {t.back}
+          </button>
+        )}
       </header>
       <main className="welcome">
         <div className="intro">
           <p className="kicker">{t.welcomeKicker}</p>
-          <h1>{t.welcomeTitle}</h1>
+          <h1>{onCancel ? t.addChildTitle : t.welcomeTitle}</h1>
           <p className="lede">{t.welcomeLede}</p>
           <Logo size={96} />
         </div>
@@ -32,6 +43,7 @@ export function Welcome({ onAdmin }: { onAdmin: () => void }) {
             event.preventDefault();
             if (!grade) return;
             createProfile({ name, avatar, grade });
+            onCancel?.();
           }}
         >
           <label className="label" htmlFor="child-name">

@@ -11,6 +11,7 @@ import { localizeTopic } from "../lib/localize";
 import { clearProfile, gradeStars, resetProgress, streakCount, updateProfile, useProfile } from "../lib/progress";
 import { maxStars } from "../lib/questions";
 import { AvatarFace } from "../components/AvatarFace";
+import { ChildSwitch } from "../components/ChildSwitch";
 import { Brand } from "../components/Logo";
 import { Stars } from "../components/Stars";
 
@@ -19,11 +20,13 @@ export function Parent({
   onLogout,
   onPlay,
   onAdmin,
+  onAddChild,
 }: {
   onExit: () => void;
   onLogout: () => void;
   onPlay: (id: string) => void;
   onAdmin: () => void;
+  onAddChild: () => void;
 }) {
   const profile = useProfile();
   const session = useSession();
@@ -58,6 +61,7 @@ export function Parent({
         <p className="lede">
           {grade.title}. {starWord(gradeStars(profile))}. {streakLabel(streakCount(profile.days))}.
         </p>
+        <ChildSwitch onAdd={onAddChild} />
         <section className="panel">
           <label className="label" htmlFor="parent-name">
             {t.name}
@@ -156,7 +160,14 @@ export function Parent({
                 <button type="button" className="ghost" onClick={() => setLeavingChild(false)}>
                   {t.stay}
                 </button>
-                <button type="button" className="primary danger" onClick={() => clearProfile()}>
+                <button
+                  type="button"
+                  className="primary danger"
+                  onClick={() => {
+                    clearProfile();
+                    setLeavingChild(false);
+                  }}
+                >
                   {t.confirmLeaveChild}
                 </button>
               </div>

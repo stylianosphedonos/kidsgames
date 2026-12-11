@@ -40,6 +40,14 @@ export function streakLabel(count: number): string {
   return fill(copy.manyDays, { count });
 }
 
+export const STREAK_REWARDS = [
+  { days: 1, emoji: "✨" },
+  { days: 3, emoji: "🌟" },
+  { days: 7, emoji: "🏅" },
+  { days: 14, emoji: "🏆" },
+  { days: 30, emoji: "🌈" },
+] as const;
+
 export function meterStars(got: number, max: number): number {
   if (got <= 0 || max <= 0) return 0;
   const ratio = got / max;

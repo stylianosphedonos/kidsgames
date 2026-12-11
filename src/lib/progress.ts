@@ -9,6 +9,7 @@ export type TopicProgress = {
 };
 
 export type Profile = {
+  id: string;
   name: string;
   avatar: string;
   grade: GradeId;
@@ -16,29 +17,84 @@ export type Profile = {
   days: Record<string, number>;
 };
 
-const KEY = "faros.profile.v1";
+type Store = {
+  activeId: string | null;
+  children: Profile[];
+};
 
-function read(): Profile | null {
-  if (typeof localStorage === "undefined") return null;
+const KEY = "faros.profiles.v1";
+const LEGACY = "faros.profile.v1";
+const emptyChildren: Profile[] = [];
+
+function newId(): string {
+  return `child-${crypto.randomUUID()}`;
+}
+
+function isGrade(value: unknown): value is GradeId {
+  return value === "a" || value === "b" || value === "c" || value === "d" || value === "e" || value === "st";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asProfile(value: unknown): Profile | null {
+  if (!isRecord(value)) return null;
+  if (!isGrade(value.grade) || typeof value.avatar !== "string" || !isRecord(value.topics) || !isRecord(value.days)) return null;
+  return {
+    id: typeof value.id === "string" && value.id ? value.id : newId(),
+    name: typeof value.name === "string" ? value.name : "",
+    avatar: value.avatar,
+    grade: value.grade,
+    topics: value.topics as Profile["topics"],
+    days: value.days as Profile["days"],
+  };
+}
+
+function settle(next: Store): Store {
+  const children = next.children;
+  const activeId = children.some((child) => child.id === next.activeId) ? next.activeId : (children[0]?.id ?? null);
+  return { activeId, children };
+}
+
+function readStore(): Store {
+  if (typeof localStorage === "undefined") return { activeId: null, children: [] };
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw) as Profile;
-    if (!data.grade || !data.avatar || !data.topics || !data.days) return null;
-    return data;
+    if (raw) {
+      const data = JSON.parse(raw) as Partial<Store>;
+      const rows = Array.isArray(data.children) ? data.children : [];
+      const children = rows.map(asProfile).filter((child) => child !== null);
+      const next = settle({ activeId: typeof data.activeId === "string" ? data.activeId : null, children });
+      const missingId = rows.some((item) => !isRecord(item) || typeof item.id !== "string" || !item.id);
+      if (missingId || next.activeId !== data.activeId) {
+        localStorage.setItem(KEY, JSON.stringify(next));
+      }
+      return next;
+    }
   } catch {
-    return null;
+    /* fall through to the single-profile key */
+  }
+  try {
+    const legacy = asProfile(JSON.parse(localStorage.getItem(LEGACY) ?? "null"));
+    if (!legacy) return { activeId: null, children: [] };
+    const migrated = { activeId: legacy.id, children: [legacy] };
+    localStorage.setItem(KEY, JSON.stringify(migrated));
+    localStorage.removeItem(LEGACY);
+    return migrated;
+  } catch {
+    return { activeId: null, children: [] };
   }
 }
 
-let profile = read();
+let store = readStore();
 const listeners = new Set<() => void>();
 
-function emit(next: Profile | null) {
-  profile = next;
+function emit(next: Store) {
+  store = settle(next);
   try {
-    if (next) localStorage.setItem(KEY, JSON.stringify(next));
-    else localStorage.removeItem(KEY);
+    if (store.children.length === 0) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, JSON.stringify(store));
   } catch {
     /* private mode or full storage */
   }
@@ -50,55 +106,86 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+function activeProfile(): Profile | null {
+  return store.children.find((child) => child.id === store.activeId) ?? null;
+}
+
 export function useProfile(): Profile | null {
-  return useSyncExternalStore(subscribe, () => profile, () => null);
+  return useSyncExternalStore(subscribe, activeProfile, () => null);
+}
+
+export function useChildren(): Profile[] {
+  return useSyncExternalStore(subscribe, () => store.children, () => emptyChildren);
 }
 
 export function createProfile(input: { name: string; avatar: string; grade: GradeId }) {
-  emit({
+  const child: Profile = {
+    id: newId(),
     name: input.name.trim().slice(0, 20),
     avatar: input.avatar,
     grade: input.grade,
     topics: {},
     days: {},
-  });
+  };
+  emit({ activeId: child.id, children: [...store.children, child] });
+}
+
+export function switchProfile(id: string) {
+  if (!store.children.some((child) => child.id === id) || store.activeId === id) return;
+  emit({ ...store, activeId: id });
 }
 
 export function updateProfile(patch: Partial<Pick<Profile, "name" | "avatar" | "grade">>) {
-  if (!profile) return;
-  emit({
-    ...profile,
+  const current = activeProfile();
+  if (!current) return;
+  const next: Profile = {
+    ...current,
     ...patch,
-    name: patch.name === undefined ? profile.name : patch.name.trim().slice(0, 20),
+    name: patch.name === undefined ? current.name : patch.name.trim().slice(0, 20),
+  };
+  emit({
+    ...store,
+    children: store.children.map((child) => (child.id === current.id ? next : child)),
   });
 }
 
 export function resetProgress() {
-  if (!profile) return;
-  emit({ ...profile, topics: {}, days: {} });
+  const current = activeProfile();
+  if (!current) return;
+  emit({
+    ...store,
+    children: store.children.map((child) => (child.id === current.id ? { ...child, topics: {}, days: {} } : child)),
+  });
 }
 
 export function clearProfile() {
-  emit(null);
+  const current = activeProfile();
+  if (!current) return;
+  emit({ ...store, children: store.children.filter((child) => child.id !== current.id) });
 }
 
 export function recordSession(topicId: string, stars: number) {
-  if (!profile) return;
+  const current = activeProfile();
+  if (!current) return;
   const key = todayKey();
-  const previous = profile.topics[topicId];
-  emit({
-    ...profile,
+  const previous = current.topics[topicId];
+  const next: Profile = {
+    ...current,
     topics: {
-      ...profile.topics,
+      ...current.topics,
       [topicId]: {
         stars: Math.max(previous?.stars ?? 0, stars),
         sessions: (previous?.sessions ?? 0) + 1,
       },
     },
     days: {
-      ...profile.days,
-      [key]: (profile.days[key] ?? 0) + 1,
+      ...current.days,
+      [key]: (current.days[key] ?? 0) + 1,
     },
+  };
+  emit({
+    ...store,
+    children: store.children.map((child) => (child.id === current.id ? next : child)),
   });
 }
 

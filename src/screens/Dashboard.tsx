@@ -1,15 +1,16 @@
 import { useState } from "react";
 import type { SubjectId } from "../data/types";
-import { SUBJECTS } from "../data/grades";
+import { GRADES, SUBJECTS } from "../data/grades";
 import { dailyTopic, suggestedTopic, topicsFor } from "../data/curriculum";
 import { useContentVersion } from "../lib/content";
 import { fill, useI18n } from "../lib/i18n";
 import { gradeCopy, subjectLabel } from "../lib/labels";
 import { localizeTopic } from "../lib/localize";
-import { gradeStars, streakCount, useProfile } from "../lib/progress";
+import { gradeStars, streakCount, updateProfile, useProfile } from "../lib/progress";
 import { greekDate, meterStars, starWord, streakLabel, todayKey } from "../lib/format";
 import { maxStars } from "../lib/questions";
 import { AvatarFace } from "../components/AvatarFace";
+import { ChildSwitch } from "../components/ChildSwitch";
 import { Brand } from "../components/Logo";
 import { Stars } from "../components/Stars";
 
@@ -17,10 +18,14 @@ export function Dashboard({
   onPlay,
   onParent,
   onAdmin,
+  onStars,
+  onAddChild,
 }: {
   onPlay: (id: string) => void;
   onParent: () => void;
   onAdmin: () => void;
+  onStars: () => void;
+  onAddChild: () => void;
 }) {
   const profile = useProfile();
   const { locale, t } = useI18n();
@@ -46,8 +51,12 @@ export function Dashboard({
       <header className="topbar">
         <Brand onRegister={onAdmin} onParents={onParent} />
         <div className="stats">
-          <p className="stat">★ {starWord(gradeStars(profile))}</p>
-          <p className="stat">🔥 {streakLabel(streakCount(profile.days))}</p>
+          <button type="button" className="stat" onClick={onStars}>
+            ★ {starWord(gradeStars(profile))}
+          </button>
+          <button type="button" className="stat" onClick={onStars}>
+            🔥 {streakLabel(streakCount(profile.days))}
+          </button>
         </div>
       </header>
       <main>
@@ -55,6 +64,24 @@ export function Dashboard({
           {grade.title} · {greekDate()}
         </p>
         <h1>{profile.name ? fill(t.helloName, { name: profile.name }) : t.hello} <AvatarFace value={profile.avatar} /></h1>
+        <ChildSwitch onAdd={onAddChild} />
+        <p className="label">{t.grade}</p>
+        <div className="grade-switch" role="group" aria-label={t.grade}>
+          {GRADES.map((item) => {
+            const shown = gradeCopy(item.id, t);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={profile.grade === item.id ? "pill on" : "pill"}
+                aria-pressed={profile.grade === item.id}
+                onClick={() => updateProfile({ grade: item.id })}
+              >
+                {shown.label}
+              </button>
+            );
+          })}
+        </div>
         <section className="today">
           <div className="goal">
             <p className="label">{t.dailyGoal}</p>

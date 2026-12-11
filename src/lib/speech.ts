@@ -1,12 +1,12 @@
 import type { Question } from "../data/types";
 import { fill, getLocale, t } from "./i18n";
 
-export function speak(text: string) {
+export function speak(text: string, rate = 0.94) {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = getLocale() === "en" ? "en-GB" : "el-GR";
-  utterance.rate = 0.94;
+  utterance.rate = rate;
   window.speechSynthesis.speak(utterance);
 }
 
