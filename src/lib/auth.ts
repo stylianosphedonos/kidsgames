@@ -152,6 +152,25 @@ export function logout() {
   emitSession();
 }
 
+export function signedInParentId(): string | null {
+  if (!sessionId) return null;
+  const account = accounts.find((item) => item.id === sessionId);
+  return account?.role === "parent" ? account.id : null;
+}
+
+export function knownParentIds(): Set<string> {
+  return new Set(accounts.filter((account) => account.role === "parent").map((account) => account.id));
+}
+
+export function subscribeAuth(listener: () => void): () => void {
+  sessionListeners.add(listener);
+  accountListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+    accountListeners.delete(listener);
+  };
+}
+
 export async function claimAdminSetup(code: string): Promise<void> {
   let response: Response;
   try {

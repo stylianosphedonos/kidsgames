@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { GradeId } from "../data/types";
+import { knownParentIds, signedInParentId, subscribeAuth } from "./auth";
 import { getTopics } from "./content";
 import { previousKey, todayKey } from "./format";
 
@@ -10,6 +11,7 @@ export type TopicProgress = {
 
 export type Profile = {
   id: string;
+  ownerId: string;
   name: string;
   avatar: string;
   grade: GradeId;
@@ -19,6 +21,7 @@ export type Profile = {
 
 type Store = {
   activeId: string | null;
+  boardOwnerId: string | null;
   children: Profile[];
 };
 
@@ -43,6 +46,7 @@ function asProfile(value: unknown): Profile | null {
   if (!isGrade(value.grade) || typeof value.avatar !== "string" || !isRecord(value.topics) || !isRecord(value.days)) return null;
   return {
     id: typeof value.id === "string" && value.id ? value.id : newId(),
+    ownerId: typeof value.ownerId === "string" ? value.ownerId : "",
     name: typeof value.name === "string" ? value.name : "",
     avatar: value.avatar,
     grade: value.grade,
@@ -51,47 +55,61 @@ function asProfile(value: unknown): Profile | null {
   };
 }
 
-function settle(next: Store): Store {
-  const children = next.children;
-  const activeId = children.some((child) => child.id === next.activeId) ? next.activeId : (children[0]?.id ?? null);
-  return { activeId, children };
+function household(children: Profile[], ownerId: string | null): Profile[] {
+  if (!ownerId) return children.filter((child) => child.ownerId === "");
+  return children.filter((child) => child.ownerId === ownerId);
 }
 
 function readStore(): Store {
-  if (typeof localStorage === "undefined") return { activeId: null, children: [] };
+  if (typeof localStorage === "undefined") return { activeId: null, boardOwnerId: null, children: [] };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const data = JSON.parse(raw) as Partial<Store>;
       const rows = Array.isArray(data.children) ? data.children : [];
       const children = rows.map(asProfile).filter((child) => child !== null);
-      const next = settle({ activeId: typeof data.activeId === "string" ? data.activeId : null, children });
-      const missingId = rows.some((item) => !isRecord(item) || typeof item.id !== "string" || !item.id);
-      if (missingId || next.activeId !== data.activeId) {
-        localStorage.setItem(KEY, JSON.stringify(next));
-      }
-      return next;
+      return {
+        activeId: typeof data.activeId === "string" ? data.activeId : null,
+        boardOwnerId: typeof data.boardOwnerId === "string" ? data.boardOwnerId : null,
+        children,
+      };
     }
   } catch {
     /* fall through to the single-profile key */
   }
   try {
     const legacy = asProfile(JSON.parse(localStorage.getItem(LEGACY) ?? "null"));
-    if (!legacy) return { activeId: null, children: [] };
-    const migrated = { activeId: legacy.id, children: [legacy] };
+    if (!legacy) return { activeId: null, boardOwnerId: null, children: [] };
+    const migrated = { activeId: legacy.id, boardOwnerId: null, children: [legacy] };
     localStorage.setItem(KEY, JSON.stringify(migrated));
     localStorage.removeItem(LEGACY);
     return migrated;
   } catch {
-    return { activeId: null, children: [] };
+    return { activeId: null, boardOwnerId: null, children: [] };
   }
 }
 
 let store = readStore();
+let visible: Profile[] = emptyChildren;
 const listeners = new Set<() => void>();
 
+function showHousehold() {
+  const parentId = signedInParentId();
+  const ownerId = parentId ?? store.boardOwnerId;
+  const list = household(store.children, ownerId);
+  if (visible.length === list.length && visible.every((child, index) => child === list[index])) return;
+  visible = list.length === 0 ? emptyChildren : list;
+}
+
 function emit(next: Store) {
-  store = settle(next);
+  const activeId = next.children.some((child) => child.id === next.activeId) ? next.activeId : null;
+  store = { ...next, activeId };
+  showHousehold();
+  if (store.activeId && !visible.some((child) => child.id === store.activeId)) {
+    store = { ...store, activeId: visible[0]?.id ?? null };
+  } else if (!store.activeId && visible[0]) {
+    store = { ...store, activeId: visible[0].id };
+  }
   try {
     if (store.children.length === 0) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, JSON.stringify(store));
@@ -101,13 +119,38 @@ function emit(next: Store) {
   listeners.forEach((listener) => listener());
 }
 
+function sameChildren(left: Profile[], right: Profile[]): boolean {
+  return left.length === right.length && left.every((child, index) => child === right[index]);
+}
+
+function applyScope() {
+  const parentId = signedInParentId();
+  let children = store.children;
+  if (parentId && children.length > 0 && children.every((child) => child.ownerId === "")) {
+    children = children.map((child) => ({ ...child, ownerId: parentId }));
+  }
+  const ids = knownParentIds();
+  const kept = children.filter((child) => child.ownerId === "" || ids.has(child.ownerId));
+  const boardOwnerId = parentId ?? (store.boardOwnerId && ids.has(store.boardOwnerId) ? store.boardOwnerId : null);
+  if (!sameChildren(kept, store.children) || boardOwnerId !== store.boardOwnerId) {
+    emit({ ...store, boardOwnerId, children: kept });
+    return;
+  }
+  showHousehold();
+  if (store.activeId && !visible.some((child) => child.id === store.activeId)) {
+    emit({ ...store, activeId: visible[0]?.id ?? null });
+  } else if (!store.activeId && visible[0]) {
+    emit({ ...store, activeId: visible[0].id });
+  }
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 function activeProfile(): Profile | null {
-  return store.children.find((child) => child.id === store.activeId) ?? null;
+  return visible.find((child) => child.id === store.activeId) ?? null;
 }
 
 export function useProfile(): Profile | null {
@@ -115,25 +158,31 @@ export function useProfile(): Profile | null {
 }
 
 export function useChildren(): Profile[] {
-  return useSyncExternalStore(subscribe, () => store.children, () => emptyChildren);
+  return useSyncExternalStore(subscribe, () => visible, () => emptyChildren);
 }
 
 export function createProfile(input: { name: string; avatar: string; grade: GradeId }) {
+  const ownerId = signedInParentId();
+  if (!ownerId) return;
   const child: Profile = {
     id: newId(),
+    ownerId,
     name: input.name.trim().slice(0, 20),
     avatar: input.avatar,
     grade: input.grade,
     topics: {},
     days: {},
   };
-  emit({ activeId: child.id, children: [...store.children, child] });
+  emit({ activeId: child.id, boardOwnerId: ownerId, children: [...store.children, child] });
 }
 
 export function switchProfile(id: string) {
-  if (!store.children.some((child) => child.id === id) || store.activeId === id) return;
+  if (!visible.some((child) => child.id === id) || store.activeId === id) return;
   emit({ ...store, activeId: id });
 }
+
+subscribeAuth(applyScope);
+applyScope();
 
 export function updateProfile(patch: Partial<Pick<Profile, "name" | "avatar" | "grade">>) {
   const current = activeProfile();

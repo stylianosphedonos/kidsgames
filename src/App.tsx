@@ -105,16 +105,24 @@ export default function App() {
     );
   }
 
-  if (view.name === "parent") {
+  if (view.name === "parent" && session?.role !== "parent") {
+    return (
+      <Login
+        role="parent"
+        onCancel={() => setView({ name: "home" })}
+        onSuccess={() => setView({ name: "home" })}
+      />
+    );
+  }
+
+  if (!profile) {
     if (session?.role !== "parent") {
-      return (
-        <Login
-          role="parent"
-          onCancel={() => setView({ name: "home" })}
-          onSuccess={() => setView({ name: "home" })}
-        />
-      );
+      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} />;
     }
+    return <Welcome onAdmin={openAdmin} />;
+  }
+
+  if (view.name === "parent") {
     return (
       <Parent
         onExit={() => setView({ name: "home" })}
@@ -127,13 +135,6 @@ export default function App() {
         onAddChild={() => setView({ name: "add-child" })}
       />
     );
-  }
-
-  if (!profile) {
-    if (session?.role !== "parent") {
-      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} />;
-    }
-    return <Welcome onAdmin={openAdmin} />;
   }
 
   if (view.name === "stars") {

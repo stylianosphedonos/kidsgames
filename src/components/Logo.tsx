@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useI18n } from "../lib/i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { ThemePicker } from "./ThemePicker";
@@ -20,20 +21,29 @@ export function Logo({ size = 28 }: { size?: number }) {
 
 export function Brand({ onRegister, onParents }: { onRegister?: () => void; onParents?: () => void }) {
   const { t } = useI18n();
+  const presses = useRef<number[]>([]);
+
+  function pressLogo() {
+    if (!onRegister) return;
+    const now = Date.now();
+    const recent = presses.current.filter((time) => now - time < 600);
+    recent.push(now);
+    presses.current = recent;
+    if (recent.length >= 3) {
+      presses.current = [];
+      onRegister();
+    }
+  }
+
   return (
     <div className="brand-row">
-      <div className="brand">
+      <button type="button" className="brand brand-logo" onClick={pressLogo}>
         <Logo />
         <span className="brand-name">Φάρος</span>
-      </div>
+      </button>
       <div className="top-controls">
         <LanguageSwitch />
         <ThemePicker />
-        {onRegister && (
-          <button type="button" className="ghost slim top-pill" onClick={onRegister}>
-            {t.register}
-          </button>
-        )}
         {onParents && (
           <button type="button" className="ghost slim top-pill" onClick={onParents}>
             {t.parents}
