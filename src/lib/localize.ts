@@ -1,7 +1,10 @@
 import { bundledTopics } from "../data/bundled";
 import type { Question, Topic } from "../data/types";
-import { enTopics, type QuestionCopy } from "../i18n/topics.en";
+import { extraEnTopics } from "../i18n/topics.more.en";
+import { enTopics as writtenTopics, type QuestionCopy } from "../i18n/topics.en";
 import { getLocale, t, type Locale } from "./i18n";
+
+const enTopics = { ...writtenTopics, ...extraEnTopics };
 
 const byGreek = new Map<string, QuestionCopy>();
 

@@ -1,6 +1,6 @@
 export type GradeId = "a" | "b" | "c" | "d" | "e" | "st";
 
-export type SubjectId = "language" | "maths";
+export type SubjectId = "language" | "maths" | "world" | "history";
 
 export type TopicSubject = SubjectId | "mixed";
 

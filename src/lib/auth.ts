@@ -152,7 +152,31 @@ export function logout() {
   emitSession();
 }
 
-export async function createAccount(input: { role: Role; username: string; password: string; name: string }): Promise<string> {
+export async function claimAdminSetup(code: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch("/api/admin-setup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+  } catch {
+    throw new Error("auth.setupLocked");
+  }
+  if (response.status === 403) throw new Error("auth.setup");
+  if (!response.ok) throw new Error("auth.setupLocked");
+}
+
+export async function createAccount(input: {
+  role: Role;
+  username: string;
+  password: string;
+  name: string;
+  setupCode?: string;
+}): Promise<string> {
+  if (input.role === "admin" && !hasAdmin()) {
+    await claimAdminSetup(input.setupCode ?? "");
+  }
   const username = input.username.trim();
   const problem = usernameError(username) ?? passwordError(input.password);
   if (problem) throw new Error(problem);

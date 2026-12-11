@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { GRADES } from "../data/grades";
+import { GRADES, SUBJECTS } from "../data/grades";
 import { fill, t } from "./i18n";
 import { bundledTopics } from "../data/bundled";
 import type { Grade, GradeId, Question, SavedContent, Topic } from "../data/types";
@@ -193,7 +193,7 @@ export function validateContent(content: SavedContent): string[] {
     if (!topic.title.trim()) issues.push(fill(copy.errNoTitle, { id: topic.id }));
     if (ids.has(topic.id)) issues.push(fill(copy.errDupId, { id: topic.id }));
     ids.add(topic.id);
-    if (topic.subject !== "language" && topic.subject !== "maths") {
+    if (!SUBJECTS.some((item) => item.id === topic.subject)) {
       issues.push(fill(copy.errSubject, { name }));
     }
     if (topic.questions.length === 0) issues.push(fill(copy.errNoQuestions, { name }));

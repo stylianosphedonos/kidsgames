@@ -25,8 +25,15 @@ export function gradeCopy(id: GradeId, copy: Copy = t()) {
   };
 }
 
+const subjectKey: Record<SubjectId, "language" | "maths" | "world" | "history"> = {
+  language: "language",
+  maths: "maths",
+  world: "world",
+  history: "history",
+};
+
 export function subjectLabel(id: SubjectId, copy: Copy = t()): string {
-  return id === "language" ? copy.language : copy.maths;
+  return copy[subjectKey[id]];
 }
 
 export function avatarLabel(emoji: string, copy: Copy = t()): string {

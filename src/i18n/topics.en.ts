@@ -36,7 +36,7 @@ export const enTopics: Record<string, TopicCopy> = {
       { prompt: "Which is the small letter for Ο;", why: "The small letter for Ο is ο." },
       { prompt: "Which is the capital for λ;", why: "The capital for λ is Λ." },
       { prompt: "The word «μαμά» starts with the letter…", why: "Μαμά: the first letter is μ." },
-      { prompt: "Which word starts with Σ;", why: "Σπίτι starts with σ. Ήλιος starts with η, νερό with ν, γάτα with γ." },
+      { prompt: "Which word starts with σ;", why: "Σπίτι starts with σ. Ήλιος starts with ή, νερό with ν and γάτα with γ." },
     ],
   },
   "a-syllables": {

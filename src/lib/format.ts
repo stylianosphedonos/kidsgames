@@ -48,6 +48,14 @@ export function meterStars(got: number, max: number): number {
   return 1;
 }
 
+export function starThresholds(max: number): { three: number; two: number } {
+  if (max <= 0) return { three: 0, two: 0 };
+  return {
+    three: Math.ceil(max * 0.85 - 1e-9),
+    two: Math.ceil(max * 0.45 - 1e-9),
+  };
+}
+
 export function canon(value: string): string {
   const compact = value
     .trim()

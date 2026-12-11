@@ -6,7 +6,6 @@ import { useI18n } from "../lib/i18n";
 import { avatarLabel, gradeCopy } from "../lib/labels";
 import { createProfile } from "../lib/progress";
 import { Brand, Logo } from "../components/Logo";
-import { ThemePicker } from "../components/ThemePicker";
 
 export function Welcome({ onAdmin }: { onAdmin: () => void }) {
   const grades = useGrades();
@@ -18,14 +17,13 @@ export function Welcome({ onAdmin }: { onAdmin: () => void }) {
   return (
     <div className="shell">
       <header className="topbar">
-        <Brand />
+        <Brand onRegister={onAdmin} />
       </header>
       <main className="welcome">
         <div className="intro">
           <p className="kicker">{t.welcomeKicker}</p>
           <h1>{t.welcomeTitle}</h1>
           <p className="lede">{t.welcomeLede}</p>
-          <ThemePicker />
           <Logo size={96} />
         </div>
         <form
@@ -87,9 +85,6 @@ export function Welcome({ onAdmin }: { onAdmin: () => void }) {
             {t.letsPlay}
           </button>
           <p className="fine">{t.changeGradeLater}</p>
-          <button type="button" className="text-link" onClick={onAdmin}>
-            {t.admin}
-          </button>
         </form>
       </main>
     </div>

@@ -1,20 +1,21 @@
 import type { GradeId, Question, SubjectId, Topic } from "./types";
 import { bundledTopics } from "./bundled";
+import { SUBJECTS } from "./grades";
+import { extraEnTopics } from "../i18n/topics.more.en";
+import { enTopics } from "../i18n/topics.en";
 import { getTopics } from "../lib/content";
 import { seededShuffle } from "../lib/random";
 
-// Original exercises for the Cyprus primary skills practiced on school
-// platforms: letters, syllables, spelling, comprehension, grammar, number
-// bonds, place value, the 2/5/10 times tables, angles, area, primes,
-// LCM/GCD, decimals, percentages and ratios. Passages are not copied
-// from the textbooks.
+// Original exercises for Cyprus primary school. Language and maths come
+// first. World and history use familiar Cypriot places, plants, animals
+// and dates. Passages are not copied from the textbooks.
 
 function assertCurriculum(list: Topic[]) {
   const ids = new Set<string>();
   for (const topic of list) {
     if (ids.has(topic.id)) throw new Error(`Duplicate topic ${topic.id}`);
     ids.add(topic.id);
-    if (topic.subject !== "language" && topic.subject !== "maths") {
+    if (!SUBJECTS.some((item) => item.id === topic.subject)) {
       throw new Error(`${topic.id} has subject ${topic.subject}`);
     }
     if (topic.questions.length !== 5) {
@@ -50,7 +51,33 @@ function checkQuestion(topicId: string, index: number, question: Question) {
   if (question.kind === "input" && question.answers.length < 1) throw new Error(`${where} input`);
 }
 
+function assertEnglish(list: Topic[]) {
+  const english = { ...enTopics, ...extraEnTopics };
+  for (const topic of list) {
+    const patch = english[topic.id];
+    if (!patch?.title?.trim() || !patch.skill?.trim() || !patch.lesson?.trim()) {
+      throw new Error(`Missing English for ${topic.id}`);
+    }
+    if (!patch.questions || patch.questions.length !== topic.questions.length) {
+      throw new Error(`English question count for ${topic.id}`);
+    }
+    patch.questions.forEach((item, index) => {
+      const question = topic.questions[index];
+      if (item.options && "options" in question && item.options.length !== question.options.length) {
+        throw new Error(`${topic.id}#${index} English options`);
+      }
+      if (item.pairs && question.kind === "match" && item.pairs.length !== question.pairs.length) {
+        throw new Error(`${topic.id}#${index} English pairs`);
+      }
+      if (item.parts && question.kind === "order" && item.parts.length !== question.parts.length) {
+        throw new Error(`${topic.id}#${index} English parts`);
+      }
+    });
+  }
+}
+
 assertCurriculum(bundledTopics);
+assertEnglish(bundledTopics);
 
 export function topicsFor(grade: GradeId, subject: SubjectId): Topic[] {
   return getTopics().filter((topic) => topic.grade === grade && topic.subject === subject);

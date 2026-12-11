@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BondsQ, MatchQ, OrderQ, Topic } from "../data/types";
 import { nextTopic } from "../data/curriculum";
-import { meterStars, praise, resultCopy } from "../lib/format";
+import { meterStars, praise, resultCopy, starThresholds } from "../lib/format";
 import { matchesAnswer } from "../lib/format";
 import { fill, useI18n } from "../lib/i18n";
 import { localizeTopic } from "../lib/localize";
@@ -240,7 +240,11 @@ function PlaySession({
           <p className="result-emoji" aria-hidden="true">{topic.emoji}</p>
           <h1>{copy.title}</h1>
           <Stars value={meterStars(total, max)} />
-          <p className="score">{fill(t.starsOf, { total, max })}</p>
+          <p className="score">
+            {fill(t.pointsOf, { points: total === 1 ? t.onePoint : fill(t.manyPoints, { count: total }), max })}
+          </p>
+          <p className="fine">{fill(t.pointsNote, { count: questions.length })}</p>
+          <p className="fine">{fill(t.starGuide, starThresholds(max))}</p>
           <p>{copy.text}</p>
           <p className="fine">{t.bestScore}</p>
           <div className="actions stack">
@@ -411,7 +415,12 @@ function PlaySession({
           </div>
         )}
         {hint && status === "idle" && <p className="feedback bad">{hint}</p>}
-        {status === "retry" && <p className="feedback bad">{t.notYet}</p>}
+        {status === "retry" && (
+          <p className="feedback bad" aria-live="polite">
+            <strong>{t.notYet}</strong>
+            <span>{question.why}</span>
+          </p>
+        )}
         {status === "correct" && (
           <p className="feedback good" aria-live="polite">
             <strong>
@@ -479,7 +488,9 @@ function MatchBoard({ question, seed, onSolved }: { question: MatchQ; seed: stri
   return (
     <div>
       <p className="fine">{t.matchHint}</p>
-      {miss > 0 && solved.length < question.pairs.length && <p className="feedback bad">{t.wrongPair}</p>}
+      <p className={miss > 0 && solved.length < question.pairs.length ? "feedback bad slot" : "feedback slot idle"} aria-live="polite">
+        {miss > 0 && solved.length < question.pairs.length ? t.wrongPair : ""}
+      </p>
       <div className={miss > 0 ? "match shake" : "match"} key={miss}>
         <div className="match-col">
           {lefts.map((item) => (
@@ -558,9 +569,9 @@ function BondsBoard({ question, seed, onSolved }: { question: BondsQ; seed: stri
 
   return (
     <div>
-      {flash > 0 && done.length < tiles.length && (
-        <p className="feedback bad">{fill(t.wrongBond, { target: question.target })}</p>
-      )}
+      <p className={flash > 0 && done.length < tiles.length ? "feedback bad slot" : "feedback slot idle"} aria-live="polite">
+        {flash > 0 && done.length < tiles.length ? fill(t.wrongBond, { target: question.target }) : ""}
+      </p>
       <div className={flash > 0 ? "tile-grid shake" : "tile-grid"} key={flash}>
       {tiles.map((tile, index) => (
         <button
@@ -601,29 +612,42 @@ function OrderBoard({
   const { t } = useI18n();
   const [note, setNote] = useState("");
   const built = picked.map((index) => chips[index].text);
+  const stress = question.join === "syllable" ? stressMarks(question.parts) : new Set<string>();
 
   return (
     <div className="order">
+      {stress.size > 0 && <p className="fine">{t.stressHint}</p>}
       <p className="built" aria-live="polite">
-        {built.length === 0 ? t.orderHint : joinedParts(built, question.join)}
+        <span className="fine">{built.length === 0 ? t.orderHint : t.builtSoFar}</span>
+        <span className="built-word">{built.length === 0 ? "\u00a0" : joinedParts(built, question.join)}</span>
       </p>
       <div className="chips">
-        {chips.map((chip, index) => (
-          <button
-            key={chip.index}
-            type="button"
-            className="chip"
-            disabled={picked.includes(index)}
-            onClick={() => {
-              setPicked((current) => [...current, index]);
-              setNote("");
-            }}
-          >
-            {chip.text}
-          </button>
-        ))}
+        {chips.map((chip, index) => {
+          const used = picked.includes(index);
+          return (
+            <button
+              key={chip.index}
+              type="button"
+              className={used ? "chip used" : "chip"}
+              disabled={used}
+              aria-hidden={used}
+              tabIndex={used ? -1 : 0}
+              onClick={() => {
+                setPicked((current) => [...current, index]);
+                setNote("");
+              }}
+            >
+              <span>{chip.text}</span>
+              {stress.has(chip.text) && (
+                <span className="chip-note">{accented(chip.text) ? t.withStress : t.noStress}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
-      {note && <p className="feedback bad">{note}</p>}
+      <p className={note ? "feedback bad slot" : "feedback slot idle"} aria-live="polite">
+        {note}
+      </p>
       <div className="actions">
         <button
           type="button"
@@ -631,7 +655,7 @@ function OrderBoard({
           disabled={picked.length === 0}
           onClick={() => setPicked((current) => current.slice(0, -1))}
         >
-          {t.delete}
+          {t.undoLast}
         </button>
         <button
           type="button"
@@ -650,4 +674,29 @@ function OrderBoard({
       </div>
     </div>
   );
+}
+
+function accented(text: string): boolean {
+  return /\p{M}/u.test(text.normalize("NFD"));
+}
+
+function bare(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("el");
+}
+
+function stressMarks(parts: readonly string[]): Set<string> {
+  const groups = new Map<string, string[]>();
+  for (const part of parts) {
+    const key = bare(part);
+    const list = groups.get(key) ?? [];
+    list.push(part);
+    groups.set(key, list);
+  }
+  const marked = new Set<string>();
+  for (const list of groups.values()) {
+    if (list.length > 1 && list.some(accented) && list.some((part) => !accented(part))) {
+      for (const part of list) marked.add(part);
+    }
+  }
+  return marked;
 }

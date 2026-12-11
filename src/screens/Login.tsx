@@ -7,22 +7,25 @@ export function Login({
   role,
   onCancel,
   onSuccess,
+  onAdmin,
 }: {
   role: Role;
   onCancel: () => void;
   onSuccess: () => void;
+  onAdmin?: () => void;
 }) {
   if (role === "admin" && !hasAdmin()) {
     return <SetupAdmin onCancel={onCancel} onSuccess={onSuccess} />;
   }
   if (role === "parent" && !hasAdmin()) {
-    return <NeedAdmin onCancel={onCancel} />;
+    return <NeedAdmin onCancel={onCancel} onAdmin={onAdmin} />;
   }
   return <SignIn role={role} onCancel={onCancel} onSuccess={onSuccess} />;
 }
 
 function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: () => void }) {
   const { t } = useI18n();
+  const [setupCode, setSetupCode] = useState("");
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -45,12 +48,16 @@ function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: 
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            if (!setupCode.trim()) {
+              setError(t.errSetup);
+              return;
+            }
             if (password !== confirm) {
               setError(t.mismatch);
               return;
             }
             setBusy(true);
-            void createAccount({ role: "admin", username, password, name })
+            void createAccount({ role: "admin", username, password, name, setupCode })
               .then((id) => {
                 startSession(id);
                 onSuccess();
@@ -61,6 +68,11 @@ function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: 
               .finally(() => setBusy(false));
           }}
         >
+          <label className="field">
+            <span className="label">{t.setupCode}</span>
+            <input className="text-input" autoComplete="off" value={setupCode} onChange={(event) => setSetupCode(event.target.value)} />
+          </label>
+          <p className="fine">{t.setupCodeHint}</p>
           <label className="field">
             <span className="label">{t.username}</span>
             <input className="text-input" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} />
@@ -87,7 +99,7 @@ function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: 
   );
 }
 
-function NeedAdmin({ onCancel }: { onCancel: () => void }) {
+function NeedAdmin({ onCancel, onAdmin }: { onCancel: () => void; onAdmin?: () => void }) {
   const { t } = useI18n();
   return (
     <div className="shell narrow">
@@ -101,9 +113,16 @@ function NeedAdmin({ onCancel }: { onCancel: () => void }) {
         <p className="kicker">{t.parents}</p>
         <h1>{t.needAdminTitle}</h1>
         <p className="lede">{t.needAdminLede}</p>
-        <button type="button" className="primary" onClick={onCancel}>
-          {t.back}
-        </button>
+        <div className="actions">
+          {onAdmin && (
+            <button type="button" className="primary" onClick={onAdmin}>
+              {t.openAdmin}
+            </button>
+          )}
+          <button type="button" className="ghost" onClick={onCancel}>
+            {t.back}
+          </button>
+        </div>
       </main>
     </div>
   );

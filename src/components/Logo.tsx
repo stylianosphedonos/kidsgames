@@ -1,4 +1,6 @@
+import { useI18n } from "../lib/i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
+import { ThemePicker } from "./ThemePicker";
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -16,14 +18,28 @@ export function Logo({ size = 28 }: { size?: number }) {
   );
 }
 
-export function Brand() {
+export function Brand({ onRegister, onParents }: { onRegister?: () => void; onParents?: () => void }) {
+  const { t } = useI18n();
   return (
     <div className="brand-row">
       <div className="brand">
         <Logo />
         <span className="brand-name">Φάρος</span>
       </div>
-      <LanguageSwitch />
+      <div className="top-controls">
+        <LanguageSwitch />
+        <ThemePicker />
+        {onRegister && (
+          <button type="button" className="ghost slim top-pill" onClick={onRegister}>
+            {t.register}
+          </button>
+        )}
+        {onParents && (
+          <button type="button" className="ghost slim top-pill" onClick={onParents}>
+            {t.parents}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

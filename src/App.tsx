@@ -107,6 +107,7 @@ export default function App() {
           role="parent"
           onCancel={() => setView({ name: "home" })}
           onSuccess={() => undefined}
+          onAdmin={openAdmin}
         />
       );
     }

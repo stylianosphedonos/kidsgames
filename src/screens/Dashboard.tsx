@@ -12,7 +12,6 @@ import { maxStars } from "../lib/questions";
 import { AvatarFace } from "../components/AvatarFace";
 import { Brand } from "../components/Logo";
 import { Stars } from "../components/Stars";
-import { ThemePicker } from "../components/ThemePicker";
 
 export function Dashboard({
   onPlay,
@@ -38,18 +37,17 @@ export function Dashboard({
   const today = profile.days[date] ?? 0;
   const goal = Math.min(today, 3);
   const dailyDone = (profile.topics[daily.id]?.sessions ?? 0) > 0;
-  const list = topicsFor(profile.grade, subject).map((topic) => localizeTopic(topic, locale));
+  const available = SUBJECTS.filter((item) => topicsFor(profile.grade, item.id).length > 0);
+  const active = available.some((item) => item.id === subject) ? subject : available[0]?.id ?? "language";
+  const list = topicsFor(profile.grade, active).map((topic) => localizeTopic(topic, locale));
 
   return (
     <div className="shell">
       <header className="topbar">
-        <Brand />
+        <Brand onRegister={onAdmin} onParents={onParent} />
         <div className="stats">
           <p className="stat">★ {starWord(gradeStars(profile))}</p>
           <p className="stat">🔥 {streakLabel(streakCount(profile.days))}</p>
-          <button type="button" className="ghost slim" onClick={onParent}>
-            {t.parents}
-          </button>
         </div>
       </header>
       <main>
@@ -57,7 +55,6 @@ export function Dashboard({
           {grade.title} · {greekDate()}
         </p>
         <h1>{profile.name ? fill(t.helloName, { name: profile.name }) : t.hello} <AvatarFace value={profile.avatar} /></h1>
-        <ThemePicker />
         <section className="today">
           <div className="goal">
             <p className="label">{t.dailyGoal}</p>
@@ -86,13 +83,13 @@ export function Dashboard({
           )}
         </section>
         <div className="tabs" role="tablist" aria-label={t.subjects}>
-          {SUBJECTS.map((item) => (
+          {available.map((item) => (
             <button
               key={item.id}
               type="button"
               role="tab"
-              aria-selected={subject === item.id}
-              className={subject === item.id ? "tab on" : "tab"}
+              aria-selected={active === item.id}
+              className={active === item.id ? "tab on" : "tab"}
               onClick={() => setSubject(item.id)}
             >
               {subjectLabel(item.id, t)}
@@ -116,16 +113,13 @@ export function Dashboard({
                 </span>
                 <span className="topic-side">
                   <Stars value={meterStars(got, max)} />
-                  <span className="fine">{got}/{max}</span>
+                  <span className="fine">{got}/{max} {t.pointsWord}</span>
                 </span>
               </button>
             );
           })}
         </div>
         <p className="foot">{t.footer}</p>
-        <button type="button" className="text-link" onClick={onAdmin}>
-          {t.admin}
-        </button>
       </main>
     </div>
   );

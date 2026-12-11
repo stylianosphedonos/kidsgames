@@ -48,6 +48,8 @@ export const GRADES: Grade[] = [
 export const SUBJECTS: { id: SubjectId; label: string }[] = [
   { id: "language", label: "Γλώσσα" },
   { id: "maths", label: "Μαθηματικά" },
+  { id: "world", label: "Μελέτη" },
+  { id: "history", label: "Ιστορία" },
 ];
 
 export const AVATARS = [

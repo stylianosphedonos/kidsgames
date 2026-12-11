@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { Copy } from "../lib/i18n";
 import { useI18n } from "../lib/i18n";
 import { THEME_IDS, useTheme, type ThemeId } from "../lib/theme";
@@ -27,35 +28,69 @@ function themeName(id: ThemeId, copy: Copy): string {
   return names[id];
 }
 
+function Swatch({ id }: { id: ThemeId }) {
+  return (
+    <span className="swatch" aria-hidden="true">
+      {swatches[id].map((color) => (
+        <i key={color} style={{ background: color }} />
+      ))}
+    </span>
+  );
+}
+
 export function ThemePicker() {
   const { theme, setTheme } = useTheme();
   const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   return (
-    <section className="theme-picker">
-      <p className="label">{t.themeLabel}</p>
-      <div className="theme-row" role="group" aria-label={t.themeLabel}>
-        {THEME_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={theme === id ? "theme-choice on" : "theme-choice"}
-            aria-pressed={theme === id}
-            ref={(node) => {
-              if (node && theme === id) node.scrollIntoView({ inline: "nearest", block: "nearest" });
-            }}
-            onClick={() => setTheme(id)}
-          >
-            <span className="swatch" aria-hidden="true">
-              {swatches[id].map((color) => (
-                <i key={color} style={{ background: color }} />
-              ))}
-            </span>
-            {themeName(id, t)}
-          </button>
-        ))}
-      </div>
-      <p className="fine">{t.themeNote}</p>
-    </section>
+    <div className={open ? "theme-picker open" : "theme-picker"} ref={root}>
+      <button
+        type="button"
+        className="theme-current"
+        aria-expanded={open}
+        aria-label={t.themeLabel}
+        title={themeName(theme, t)}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Swatch id={theme} />
+      </button>
+      {open && (
+        <div className="theme-pop" role="group" aria-label={t.themeLabel}>
+          {THEME_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={theme === id ? "theme-choice on" : "theme-choice"}
+              aria-pressed={theme === id}
+              onClick={() => {
+                setTheme(id);
+                setOpen(false);
+              }}
+            >
+              <Swatch id={id} />
+              <span>{themeName(id, t)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
