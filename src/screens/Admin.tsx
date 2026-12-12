@@ -860,7 +860,7 @@ function BondsFields({
           <button
             type="button"
             className="ghost slim"
-            disabled={question.pairs.length <= 2}
+            disabled={question.pairs.length <= 1}
             onClick={() => onChange({ ...question, pairs: question.pairs.filter((_, pairIndex) => pairIndex !== index) })}
           >
             {t.delete}

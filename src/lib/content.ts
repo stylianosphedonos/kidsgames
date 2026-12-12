@@ -221,7 +221,7 @@ export function validateContent(content: SavedContent): string[] {
         }
       }
       if (question.kind === "bonds") {
-        if (question.pairs.length < 2) issues.push(fill(copy.errBonds, { where }));
+        if (question.pairs.length < 1) issues.push(fill(copy.errBonds, { where }));
         for (const [left, right] of question.pairs) {
           if (left + right !== question.target) {
             issues.push(fill(copy.errSum, { where, left, right, target: question.target }));

@@ -46,7 +46,7 @@ function checkQuestion(topicId: string, index: number, question: Question) {
   }
   if (question.kind === "match" && question.pairs.length < 2) throw new Error(`${where} match`);
   if (question.kind === "bonds") {
-    if (question.pairs.length < 2) throw new Error(`${where} bonds`);
+    if (question.pairs.length < 1) throw new Error(`${where} bonds`);
     for (const [left, right] of question.pairs) {
       if (left + right !== question.target) throw new Error(`${where} ${left}+${right}!=${question.target}`);
     }
