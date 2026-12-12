@@ -39,7 +39,7 @@ export function Brand({ onRegister, onParents }: { onRegister?: () => void; onPa
     <div className="brand-row">
       <button type="button" className="brand brand-logo" onClick={pressLogo}>
         <Logo />
-        <span className="brand-name">Φάρος</span>
+        <span className="brand-name">{t.brand}</span>
       </button>
       <div className="top-controls">
         <LanguageSwitch />
