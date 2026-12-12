@@ -15,6 +15,7 @@ export type Profile = {
   name: string;
   avatar: string;
   grade: GradeId;
+  hints: boolean;
   topics: Record<string, TopicProgress>;
   days: Record<string, number>;
 };
@@ -50,6 +51,7 @@ function asProfile(value: unknown): Profile | null {
     name: typeof value.name === "string" ? value.name : "",
     avatar: value.avatar,
     grade: value.grade,
+    hints: value.hints === true,
     topics: value.topics as Profile["topics"],
     days: value.days as Profile["days"],
   };
@@ -170,6 +172,7 @@ export function createProfile(input: { name: string; avatar: string; grade: Grad
     name: input.name.trim().slice(0, 20),
     avatar: input.avatar,
     grade: input.grade,
+    hints: false,
     topics: {},
     days: {},
   };
@@ -184,7 +187,7 @@ export function switchProfile(id: string) {
 subscribeAuth(applyScope);
 applyScope();
 
-export function updateProfile(patch: Partial<Pick<Profile, "name" | "avatar" | "grade">>) {
+export function updateProfile(patch: Partial<Pick<Profile, "name" | "avatar" | "grade" | "hints">>) {
   const current = activeProfile();
   if (!current) return;
   const next: Profile = {

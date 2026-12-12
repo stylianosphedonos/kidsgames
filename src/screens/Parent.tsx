@@ -149,6 +149,25 @@ export function Parent({
             })}
           </div>
           <p className="fine">{t.gradeNote}</p>
+          <div className="setting">
+            <div>
+              <p className="label" id="hints-label">
+                {t.hintsSetting}
+              </p>
+              <p className="fine">{t.hintsNote}</p>
+            </div>
+            <button
+              type="button"
+              className={profile.hints ? "switch on" : "switch"}
+              role="switch"
+              aria-checked={profile.hints}
+              aria-labelledby="hints-label"
+              onClick={() => updateProfile({ hints: !profile.hints })}
+            >
+              <span>{profile.hints ? t.hintsOn : t.hintsOff}</span>
+              <span className="switch-knob" aria-hidden="true" />
+            </button>
+          </div>
           {!leavingChild ? (
             <button type="button" className="ghost slim" onClick={() => setLeavingChild(true)}>
               {t.leaveChild}

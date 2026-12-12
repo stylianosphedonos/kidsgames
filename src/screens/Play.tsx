@@ -49,6 +49,7 @@ function PlaySession({
 }) {
   const { locale, t } = useI18n();
   const profile = useProfile();
+  const hintsOn = profile?.hints === true;
   const [seed] = useState(() => Math.random().toString(36).slice(2));
   const questions = useMemo(
     () => topic.questions.map((question, index) => prepareQuestion(question, `${seed}-${index}`)),
@@ -454,7 +455,7 @@ function PlaySession({
               <strong>{hint}</strong>
             </p>
           )}
-          {status === "idle" && showHint && !hint && (
+          {status === "idle" && showHint && hintsOn && !hint && (
             <p className="feedback shown">
               <strong>{t.hint}</strong>
               <span>{question.why}</span>
@@ -463,7 +464,7 @@ function PlaySession({
           {status === "retry" && (
             <p className="feedback bad">
               <strong>{t.notYet}</strong>
-              <span>{question.why}</span>
+              {hintsOn && <span>{question.why}</span>}
             </p>
           )}
           {status === "correct" && (
@@ -482,7 +483,7 @@ function PlaySession({
           )}
         </div>
         <div className="actions">
-          {status === "idle" && !showHint && (
+          {hintsOn && status === "idle" && !showHint && (
             <button type="button" className="ghost" onClick={() => setShowHint(true)}>
               {t.hint}
             </button>

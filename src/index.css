@@ -381,6 +381,38 @@ h1 .avatar-face { width: 1.15em; height: 1.15em; min-width: 36px; min-height: 36
 .feedback-slot .feedback { margin: 0; }
 .feedback.slot.idle { visibility: hidden; }
 .leave-child { display: grid; gap: 10px; margin-top: 12px; }
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+.setting .label { margin: 0 0 4px; }
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  font-weight: 800;
+  flex: 0 0 auto;
+}
+.switch-knob {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.switch.on {
+  background: var(--teal);
+  color: white;
+  border-color: transparent;
+}
+.switch.on .switch-knob { background: white; }
 .keypad { grid-template-columns: repeat(3, 1fr); }
 .key { text-align: center; font-size: 1.35rem; }
 .key.spacer { visibility: hidden; }
@@ -638,6 +670,7 @@ select.text-input { font-size: 1rem; min-height: 52px; }
   .emoji-field { width: auto; }
   .match .option { font-size: 1rem; min-height: 52px; }
   .stat { max-width: 100%; }
+  .setting { align-items: flex-start; flex-direction: column; }
 }
 
 @media (pointer: coarse) {
