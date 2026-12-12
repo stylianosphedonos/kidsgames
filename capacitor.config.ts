@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "cy.faros.kids",
-  appName: "FarosKids",
+  appName: "smartfrog",
   webDir: "dist",
   backgroundColor: "#f3efe4",
   ios: {
