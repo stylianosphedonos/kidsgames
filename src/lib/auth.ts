@@ -40,8 +40,11 @@ function readAccounts(): Account[] {
 }
 
 function readSession(): string | null {
-  if (typeof sessionStorage === "undefined") return null;
-  return sessionStorage.getItem(SESSION_KEY);
+  try {
+    return sessionStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
 }
 
 function emitAccounts() {

@@ -483,8 +483,8 @@ function PlaySession({
           )}
         </div>
         <div className="actions">
-          {hintsOn && status === "idle" && !showHint && (
-            <button type="button" className="ghost" onClick={() => setShowHint(true)}>
+          {status === "idle" && !showHint && (
+            <button type="button" className="ghost" disabled={!hintsOn} onClick={() => setShowHint(true)}>
               {t.hint}
             </button>
           )}

@@ -1,0 +1,16 @@
+{
+  "name": "Φάρος",
+  "short_name": "Φάρος",
+  "description": "Παιχνίδια γλώσσας και μαθηματικών για το κυπριακό δημοτικό, από την Α΄ ως τη ΣΤ΄.",
+  "lang": "el",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3efe4",
+  "theme_color": "#f3efe4",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { syncThemeColor } from "./native";
 
 export const THEME_IDS = ["lighthouse", "boys", "girls", "football", "greece", "cyprus", "uk", "spain"] as const;
 
@@ -7,9 +8,12 @@ export type ThemeId = (typeof THEME_IDS)[number];
 const KEY = "faros.theme.v1";
 
 function readTheme(): ThemeId {
-  if (typeof localStorage === "undefined") return "lighthouse";
-  const stored = localStorage.getItem(KEY);
-  return THEME_IDS.includes(stored as ThemeId) ? (stored as ThemeId) : "lighthouse";
+  try {
+    const stored = localStorage.getItem(KEY);
+    return THEME_IDS.includes(stored as ThemeId) ? (stored as ThemeId) : "lighthouse";
+  } catch {
+    return "lighthouse";
+  }
 }
 
 let theme: ThemeId = readTheme();
@@ -31,6 +35,7 @@ export function setTheme(next: ThemeId) {
     /* private mode */
   }
   if (typeof document !== "undefined") document.documentElement.dataset.theme = next;
+  syncThemeColor();
   emit();
 }
 

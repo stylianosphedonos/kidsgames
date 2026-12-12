@@ -87,7 +87,7 @@ export function isSaved(content: SavedContent): boolean {
 
 export async function loadContent() {
   try {
-    const response = await fetch("/content.json", { cache: "no-store" });
+    const response = await fetch(`${import.meta.env.BASE_URL}content.json`, { cache: "no-store" });
     if (!response.ok) return;
     const data = (await response.json()) as SavedContent;
     if (!data || !Array.isArray(data.topics)) return;

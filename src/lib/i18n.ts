@@ -651,8 +651,11 @@ export type Copy = { [K in keyof typeof el]: Widen<(typeof el)[K]> };
 const catalogs: Record<Locale, Copy> = { el, en };
 
 function readLocale(): Locale {
-  if (typeof localStorage === "undefined") return "el";
-  return localStorage.getItem(KEY) === "en" ? "en" : "el";
+  try {
+    return localStorage.getItem(KEY) === "en" ? "en" : "el";
+  } catch {
+    return "el";
+  }
 }
 
 let locale: Locale = readLocale();

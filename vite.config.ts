@@ -130,6 +130,7 @@ function farosContent(): Plugin {
 }
 
 export default defineConfig({
+  base: "./",
   plugins: [react(), farosContent()],
   preview: {
     host: true,
