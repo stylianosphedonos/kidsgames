@@ -166,7 +166,7 @@ export const waveEnTopics: Record<string, TopicCopy> = {
       { prompt: "3 + 3 = ?", why: "Two times 3 makes 6." },
       { prompt: "4 + 4 = ?", why: "Two times 4 makes 8." },
       { prompt: "What is double 2?", why: "2 + 2 = 4." },
-      { prompt: "5 + 5 = ?", why: "Two fives make 10." },
+      { prompt: "What is double 5?", why: "5 + 5 = 10. Two fives make 10." },
       { prompt: "1 + 1 = ?", why: "Two times 1 makes 2." },
     ],
   },

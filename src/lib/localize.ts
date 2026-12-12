@@ -5,9 +5,17 @@ import { enTopics as writtenTopics, type QuestionCopy } from "../i18n/topics.en"
 import { waveEnTopics } from "../i18n/topics.wave.en";
 import { wave2EnTopics } from "../i18n/topics.wave2.en";
 import { wave3EnTopics } from "../i18n/topics.wave3.en";
+import { wave4EnTopics } from "../i18n/topics.wave4.en";
 import { getLocale, t, type Locale } from "./i18n";
 
-const enTopics = { ...writtenTopics, ...extraEnTopics, ...waveEnTopics, ...wave2EnTopics, ...wave3EnTopics };
+const enTopics = {
+  ...writtenTopics,
+  ...extraEnTopics,
+  ...waveEnTopics,
+  ...wave2EnTopics,
+  ...wave3EnTopics,
+  ...wave4EnTopics,
+};
 
 const byGreek = new Map<string, QuestionCopy>();
 

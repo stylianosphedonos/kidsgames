@@ -6,6 +6,7 @@ import { enTopics } from "../i18n/topics.en";
 import { waveEnTopics } from "../i18n/topics.wave.en";
 import { wave2EnTopics } from "../i18n/topics.wave2.en";
 import { wave3EnTopics } from "../i18n/topics.wave3.en";
+import { wave4EnTopics } from "../i18n/topics.wave4.en";
 import { getTopics } from "../lib/content";
 import { seededShuffle } from "../lib/random";
 
@@ -54,10 +55,41 @@ function checkQuestion(topicId: string, index: number, question: Question) {
   if (question.kind === "input" && question.answers.length < 1) throw new Error(`${where} input`);
 }
 
-function assertEnglish(list: Topic[]) {
-  const english = { ...enTopics, ...extraEnTopics, ...waveEnTopics, ...wave2EnTopics, ...wave3EnTopics };
+function questionKey(question: Question): string {
+  const { why: _why, ...rest } = question;
+  return JSON.stringify({ ...rest, prompt: rest.prompt.replace(/\s+/g, " ").trim().toLocaleLowerCase("el") });
+}
+
+// A repeated topic title, or the same question twice in one class, means a game was added twice.
+function assertNoDuplicates(list: Topic[], english: Record<string, { title: string }>) {
+  const titles = new Map<string, string>();
+  const englishTitles = new Map<string, string>();
+  const questions = new Map<string, string>();
   for (const topic of list) {
-    const patch = english[topic.id];
+    const title = topic.title.trim().toLocaleLowerCase("el");
+    const sameTitle = titles.get(title);
+    if (sameTitle) throw new Error(`${topic.id} repeats the title of ${sameTitle}`);
+    titles.set(title, topic.id);
+    const englishTitle = english[topic.id]?.title.trim().toLowerCase();
+    if (englishTitle) {
+      const sameEnglish = englishTitles.get(englishTitle);
+      if (sameEnglish) throw new Error(`${topic.id} repeats the English title of ${sameEnglish}`);
+      englishTitles.set(englishTitle, topic.id);
+    }
+    topic.questions.forEach((question, index) => {
+      const key = `${topic.grade}\n${questionKey(question)}`;
+      const sameQuestion = questions.get(key);
+      if (sameQuestion) throw new Error(`${topic.id}#${index} repeats a question from ${sameQuestion}`);
+      questions.set(key, `${topic.id}#${index}`);
+    });
+  }
+}
+
+const englishCopy = { ...enTopics, ...extraEnTopics, ...waveEnTopics, ...wave2EnTopics, ...wave3EnTopics, ...wave4EnTopics };
+
+function assertEnglish(list: Topic[]) {
+  for (const topic of list) {
+    const patch = englishCopy[topic.id];
     if (!patch?.title?.trim() || !patch.skill?.trim() || !patch.lesson?.trim()) {
       throw new Error(`Missing English for ${topic.id}`);
     }
@@ -81,6 +113,7 @@ function assertEnglish(list: Topic[]) {
 
 assertCurriculum(bundledTopics);
 assertEnglish(bundledTopics);
+assertNoDuplicates(bundledTopics, englishCopy);
 
 export function topicsFor(grade: GradeId, subject: SubjectId): Topic[] {
   return getTopics().filter((topic) => topic.grade === grade && topic.subject === subject);

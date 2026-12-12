@@ -6,6 +6,7 @@ import { mathsMore } from "./maths.more";
 import { waveTopics } from "./wave";
 import { wave2Topics } from "./wave2";
 import { wave3Topics } from "./wave3";
+import { wave4Topics } from "./wave4";
 import { worldTopics } from "./world";
 import type { Topic } from "./types";
 
@@ -19,4 +20,5 @@ export const bundledTopics: Topic[] = [
   ...waveTopics,
   ...wave2Topics,
   ...wave3Topics,
+  ...wave4Topics,
 ];
