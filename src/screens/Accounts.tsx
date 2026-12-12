@@ -65,7 +65,6 @@ export function Accounts() {
                 <p className="topic-title">{account.name}</p>
                 <p className="fine">
                   {account.username} · {account.role === "admin" ? t.adminRole : t.parentRole}
-                  {account.builtIn ? ` · ${t.ownerRole}` : ""}
                   {account.id === session?.id ? ` · ${t.you}` : ""}
                 </p>
               </div>
@@ -94,7 +93,7 @@ export function Accounts() {
                   </button>
                 </div>
               )}
-              {account.id !== session?.id && !account.builtIn && (
+              {account.id !== session?.id && (
                 pendingDelete === account.id ? (
                   <div className="actions">
                     <button type="button" className="ghost slim" onClick={() => setPendingDelete("")}>
@@ -182,14 +181,7 @@ export function Accounts() {
         </form>
       </section>
 
-      {session?.builtIn && (
-        <section className="panel">
-          <h2>{t.yourPassword}</h2>
-          <p className="fine">{t.ownerPasswordNote}</p>
-        </section>
-      )}
-
-      {session && !session.builtIn && (
+      {session && (
         <section className="panel">
           <h2>{t.yourPassword}</h2>
           <form
@@ -271,7 +263,7 @@ export function Accounts() {
             <select className="text-input" value={resetId} onChange={(event) => setResetId(event.target.value)}>
               <option value="">{t.choose}</option>
               {accounts
-                .filter((account) => account.id !== session?.id && !account.builtIn)
+                .filter((account) => account.id !== session?.id)
                 .map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name} ({account.username})

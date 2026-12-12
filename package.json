@@ -9,7 +9,6 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "icons": "node scripts/icons.mjs",
-    "admin:key": "node scripts/admin-key.mjs",
     "build:ios": "npm run build && cap sync ios",
     "ios": "npm run build && cap sync ios && cap open ios"
   },

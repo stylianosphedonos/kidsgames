@@ -9,7 +9,6 @@ export type PublicAccount = {
   username: string;
   name: string;
   maxKids?: number;
-  builtIn?: boolean;
 };
 
 type Account = PublicAccount & {
@@ -18,29 +17,22 @@ type Account = PublicAccount & {
   iterations?: number;
 };
 
+type Lock = { fails: number; until: number };
+
 const ACCOUNTS_KEY = "faros.accounts.v1";
 const SESSION_KEY = "faros.session.v1";
+const LOCK_KEY = "faros.lock.v1";
 const DUMMY_SALT = "ZmFyb3MtZ3Vlc3Qtc2FsdA==";
 const ITERATIONS = 120_000;
+const ADMIN_ITERATIONS = 600_000;
+const FREE_TRIES = 5;
+const MAX_LOCK_MS = 15 * 60_000;
+export const ADMIN_PASSWORD_MIN = 10;
 export const DEFAULT_KIDS = 2;
 export const MAX_KIDS = 10;
 
-const owner = readOwner(import.meta.env.VITE_FAROS_ADMIN);
-
 let accounts = readAccounts();
-let publicAccounts: PublicAccount[] = allAccounts().map(toPublic);
-
-function readOwner(value: unknown): Account | null {
-  if (typeof value !== "string") return null;
-  const [username, rounds, salt, hash] = value.trim().split(":");
-  const iterations = Number(rounds);
-  if (!username || !salt || !hash || !Number.isInteger(iterations) || iterations < 100_000) return null;
-  return { id: "admin-owner", role: "admin", username, name: username, builtIn: true, iterations, salt, hash };
-}
-
-function allAccounts(): Account[] {
-  return owner ? [owner, ...accounts] : accounts;
-}
+let publicAccounts: PublicAccount[] = accounts.map(toPublic);
 let sessionId = readSession();
 const accountListeners = new Set<() => void>();
 const sessionListeners = new Set<() => void>();
@@ -53,9 +45,7 @@ function readAccounts(): Account[] {
     if (!raw) return [];
     const data = JSON.parse(raw) as Account[];
     if (!Array.isArray(data)) return [];
-    return data.filter(
-      (item) => item.id && item.username && item.hash && item.salt && !item.builtIn && (item.role === "parent" || item.role === "admin"),
-    );
+    return data.filter((item) => item.id && item.username && item.hash && item.salt && (item.role === "parent" || item.role === "admin"));
   } catch {
     return [];
   }
@@ -69,8 +59,26 @@ function readSession(): string | null {
   }
 }
 
+function readLock(): Lock {
+  try {
+    const data = JSON.parse(localStorage.getItem(LOCK_KEY) ?? "null") as Partial<Lock> | null;
+    return { fails: Number(data?.fails) || 0, until: Number(data?.until) || 0 };
+  } catch {
+    return { fails: 0, until: 0 };
+  }
+}
+
+function writeLock(lock: Lock) {
+  try {
+    if (lock.fails === 0) localStorage.removeItem(LOCK_KEY);
+    else localStorage.setItem(LOCK_KEY, JSON.stringify(lock));
+  } catch {
+    /* private mode */
+  }
+}
+
 function emitAccounts() {
-  publicAccounts = allAccounts().map(toPublic);
+  publicAccounts = accounts.map(toPublic);
   try {
     localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
   } catch {
@@ -90,14 +98,7 @@ function emitSession() {
 }
 
 function toPublic(account: Account): PublicAccount {
-  return {
-    id: account.id,
-    role: account.role,
-    username: account.username,
-    name: account.name,
-    maxKids: account.maxKids,
-    builtIn: account.builtIn,
-  };
+  return { id: account.id, role: account.role, username: account.username, name: account.name, maxKids: account.maxKids };
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -124,14 +125,21 @@ async function hashPassword(password: string, salt: string, iterations = ITERATI
   return bytesToBase64(new Uint8Array(bits));
 }
 
+async function newSecret(password: string, role: Role): Promise<Pick<Account, "salt" | "hash" | "iterations">> {
+  const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
+  const iterations = role === "admin" ? ADMIN_ITERATIONS : undefined;
+  return { salt, hash: await hashPassword(password, salt, iterations), iterations };
+}
+
 function usernameError(username: string): string | null {
   const key = canon(username);
   if (key.length < 3) return "auth.username";
-  if (allAccounts().some((account) => canon(account.username) === key)) return "auth.taken";
+  if (accounts.some((account) => canon(account.username) === key)) return "auth.taken";
   return null;
 }
 
-function passwordError(password: string): string | null {
+function passwordError(password: string, role: Role): string | null {
+  if (role === "admin" && password.length < ADMIN_PASSWORD_MIN) return "auth.adminPassword";
   if (password.length < 6) return "auth.password";
   return null;
 }
@@ -161,20 +169,26 @@ export function useSession(): PublicAccount | null {
 }
 
 export function hasAdmin(): boolean {
-  return allAccounts().some((account) => account.role === "admin");
+  return accounts.some((account) => account.role === "admin");
 }
 
 export async function authenticate(username: string, password: string): Promise<PublicAccount> {
-  const account = allAccounts().find((item) => canon(item.username) === canon(username));
+  const lock = readLock();
+  if (lock.until > Date.now()) throw new Error("auth.locked");
+  const account = accounts.find((item) => canon(item.username) === canon(username));
   const hash = await hashPassword(password, account?.salt ?? DUMMY_SALT, account?.iterations);
   if (!account || hash !== account.hash) {
-    throw new Error("auth.login");
+    const fails = lock.fails + 1;
+    const wait = fails >= FREE_TRIES ? Math.min(MAX_LOCK_MS, 30_000 * 2 ** (fails - FREE_TRIES)) : 0;
+    writeLock({ fails, until: wait ? Date.now() + wait : 0 });
+    throw new Error(wait ? "auth.locked" : "auth.login");
   }
+  writeLock({ fails: 0, until: 0 });
   return toPublic(account);
 }
 
 export function startSession(id: string) {
-  if (!allAccounts().some((account) => account.id === id)) return;
+  if (!accounts.some((account) => account.id === id)) return;
   sessionId = id;
   emitSession();
 }
@@ -204,7 +218,7 @@ export function subscribeAuth(listener: () => void): () => void {
 }
 
 function signedInAdmin(): boolean {
-  return allAccounts().some((account) => account.id === sessionId && account.role === "admin");
+  return accounts.some((account) => account.id === sessionId && account.role === "admin");
 }
 
 export function kidLimit(account: Pick<PublicAccount, "maxKids"> | null | undefined): number {
@@ -234,26 +248,24 @@ export async function createAccount(input: {
   password: string;
   name: string;
 }): Promise<string> {
-  if (input.role === "admin" && !signedInAdmin()) throw new Error("auth.admin");
+  if (input.role === "admin" && hasAdmin() && !signedInAdmin()) throw new Error("auth.admin");
   const username = input.username.trim();
-  const problem = usernameError(username) ?? passwordError(input.password);
+  const problem = usernameError(username) ?? passwordError(input.password, input.role);
   if (problem) throw new Error(problem);
-  const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
   const account: Account = {
     id: `acct-${Date.now().toString(36)}`,
     role: input.role,
     username,
     name: input.name.trim() || username,
-    salt,
-    hash: await hashPassword(input.password, salt),
+    ...(await newSecret(input.password, input.role)),
   };
+  if (input.role === "admin" && hasAdmin() && !signedInAdmin()) throw new Error("auth.admin");
   accounts = [...accounts, account];
   emitAccounts();
   return account.id;
 }
 
 export async function changePassword(id: string, current: string, next: string) {
-  if (owner?.id === id) throw new Error("auth.builtin");
   const account = accounts.find((item) => item.id === id);
   if (!account) throw new Error("auth.missing");
   const hash = await hashPassword(current, account.salt, account.iterations);
@@ -262,17 +274,12 @@ export async function changePassword(id: string, current: string, next: string) 
 }
 
 export async function setPassword(id: string, password: string) {
-  const problem = passwordError(password);
+  const target = accounts.find((account) => account.id === id);
+  if (!target) throw new Error("auth.missing");
+  const problem = passwordError(password, target.role);
   if (problem) throw new Error(problem);
-  const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
-  const hash = await hashPassword(password, salt);
-  let found = false;
-  accounts = accounts.map((account) => {
-    if (account.id !== id) return account;
-    found = true;
-    return { ...account, salt, hash, iterations: undefined };
-  });
-  if (!found) throw new Error("auth.missing");
+  const secret = await newSecret(password, target.role);
+  accounts = accounts.map((account) => (account.id === id ? { ...account, ...secret } : account));
   emitAccounts();
 }
 
@@ -280,7 +287,7 @@ export function deleteAccount(id: string) {
   const target = accounts.find((account) => account.id === id);
   if (!target) return;
   if (target.id === sessionId) throw new Error("auth.self");
-  const admins = allAccounts().filter((account) => account.role === "admin").length;
+  const admins = accounts.filter((account) => account.role === "admin").length;
   if (target.role === "admin" && admins <= 1) {
     throw new Error("auth.last");
   }

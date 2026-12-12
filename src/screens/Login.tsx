@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { authenticate, createAccount, hasAdmin, startSession, type Role } from "../lib/auth";
-import { explain, useI18n } from "../lib/i18n";
+import { ADMIN_PASSWORD_MIN, authenticate, createAccount, hasAdmin, startSession, type Role } from "../lib/auth";
+import { explain, fill, useI18n } from "../lib/i18n";
 import { Brand } from "../components/Logo";
 
 export function Login({
@@ -13,13 +13,27 @@ export function Login({
   onSuccess: () => void;
 }) {
   if (role === "admin" && !hasAdmin()) {
-    return <NoAdmin onCancel={onCancel} />;
+    return <SetupAdmin onCancel={onCancel} onSuccess={onSuccess} />;
   }
   return <SignIn role={role} onCancel={onCancel} onSuccess={onSuccess} />;
 }
 
-function NoAdmin({ onCancel }: { onCancel: () => void }) {
+function grownUpQuestion(): [number, number] {
+  const pick = () => 6 + Math.floor(Math.random() * 7);
+  return [pick(), pick()];
+}
+
+function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: () => void }) {
   const { t } = useI18n();
+  const [[left, right], setQuestion] = useState(grownUpQuestion);
+  const [answer, setAnswer] = useState("");
+  const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
   return (
     <div className="shell narrow">
       <header className="topbar">
@@ -29,9 +43,66 @@ function NoAdmin({ onCancel }: { onCancel: () => void }) {
         </button>
       </header>
       <main className="panel gate">
-        <p className="kicker">{t.admin}</p>
-        <h1>{t.noAdminTitle}</h1>
-        <p className="lede">{t.noAdminLede}</p>
+        <p className="kicker">{t.firstTime}</p>
+        <h1>{t.setupTitle}</h1>
+        <p className="lede">{t.setupLede}</p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (Number(answer.trim()) !== left * right) {
+              setError(t.errGrownUp);
+              setAnswer("");
+              setQuestion(grownUpQuestion());
+              return;
+            }
+            if (password !== confirm) {
+              setError(t.mismatch);
+              return;
+            }
+            setBusy(true);
+            void createAccount({ role: "admin", username, password, name })
+              .then((id) => {
+                startSession(id);
+                onSuccess();
+              })
+              .catch((reason: unknown) => {
+                setError(explain(reason));
+              })
+              .finally(() => setBusy(false));
+          }}
+        >
+          <label className="field">
+            <span className="label">{fill(t.grownUpQuestion, { left, right })}</span>
+            <input
+              className="text-input"
+              inputMode="numeric"
+              autoComplete="off"
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="label">{t.username}</span>
+            <input className="text-input" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">{t.displayName}</span>
+            <input className="text-input" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">{t.password}</span>
+            <input className="text-input" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          <p className="fine">{fill(t.adminPasswordHint, { count: ADMIN_PASSWORD_MIN })}</p>
+          <label className="field">
+            <span className="label">{t.passwordAgain}</span>
+            <input className="text-input" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+          </label>
+          {error && <p className="feedback bad">{error}</p>}
+          <button className="primary" type="submit" disabled={busy}>
+            {t.createAndEnter}
+          </button>
+        </form>
       </main>
     </div>
   );
