@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { getTopic } from "./data/curriculum";
 import type { GradeId } from "./data/types";
-import { logout, useSession } from "./lib/auth";
+import { kidLimit, logout, useSession } from "./lib/auth";
 import { useContentVersion } from "./lib/content";
 import { fill, useI18n } from "./lib/i18n";
 import { gradeCopy } from "./lib/labels";
 import { localizeTopic } from "./lib/localize";
-import { useProfile } from "./lib/progress";
+import { useChildren, useProfile } from "./lib/progress";
 import { Admin } from "./screens/Admin";
 import { Dashboard } from "./screens/Dashboard";
 import { Login } from "./screens/Login";
@@ -24,6 +24,7 @@ type View =
 
 export default function App() {
   const profile = useProfile();
+  const children = useChildren();
   const session = useSession();
   const { locale, t } = useI18n();
   useContentVersion();
@@ -86,7 +87,7 @@ export default function App() {
     );
   }
 
-  if (view.name === "add-child" && session?.role === "parent") {
+  if (view.name === "add-child" && session?.role === "parent" && children.length < kidLimit(session)) {
     return <Welcome onAdmin={openAdmin} onCancel={() => setView({ name: "home" })} />;
   }
 

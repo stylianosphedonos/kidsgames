@@ -8,19 +8,39 @@ export type PublicAccount = {
   role: Role;
   username: string;
   name: string;
+  maxKids?: number;
+  builtIn?: boolean;
 };
 
 type Account = PublicAccount & {
   salt: string;
   hash: string;
+  iterations?: number;
 };
 
 const ACCOUNTS_KEY = "faros.accounts.v1";
 const SESSION_KEY = "faros.session.v1";
 const DUMMY_SALT = "ZmFyb3MtZ3Vlc3Qtc2FsdA==";
+const ITERATIONS = 120_000;
+export const DEFAULT_KIDS = 2;
+export const MAX_KIDS = 10;
+
+const owner = readOwner(import.meta.env.VITE_FAROS_ADMIN);
 
 let accounts = readAccounts();
-let publicAccounts: PublicAccount[] = accounts.map(toPublic);
+let publicAccounts: PublicAccount[] = allAccounts().map(toPublic);
+
+function readOwner(value: unknown): Account | null {
+  if (typeof value !== "string") return null;
+  const [username, rounds, salt, hash] = value.trim().split(":");
+  const iterations = Number(rounds);
+  if (!username || !salt || !hash || !Number.isInteger(iterations) || iterations < 100_000) return null;
+  return { id: "admin-owner", role: "admin", username, name: username, builtIn: true, iterations, salt, hash };
+}
+
+function allAccounts(): Account[] {
+  return owner ? [owner, ...accounts] : accounts;
+}
 let sessionId = readSession();
 const accountListeners = new Set<() => void>();
 const sessionListeners = new Set<() => void>();
@@ -33,7 +53,9 @@ function readAccounts(): Account[] {
     if (!raw) return [];
     const data = JSON.parse(raw) as Account[];
     if (!Array.isArray(data)) return [];
-    return data.filter((item) => item.id && item.username && item.hash && item.salt && (item.role === "parent" || item.role === "admin"));
+    return data.filter(
+      (item) => item.id && item.username && item.hash && item.salt && !item.builtIn && (item.role === "parent" || item.role === "admin"),
+    );
   } catch {
     return [];
   }
@@ -48,7 +70,7 @@ function readSession(): string | null {
 }
 
 function emitAccounts() {
-  publicAccounts = accounts.map(toPublic);
+  publicAccounts = allAccounts().map(toPublic);
   try {
     localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
   } catch {
@@ -68,7 +90,14 @@ function emitSession() {
 }
 
 function toPublic(account: Account): PublicAccount {
-  return { id: account.id, role: account.role, username: account.username, name: account.name };
+  return {
+    id: account.id,
+    role: account.role,
+    username: account.username,
+    name: account.name,
+    maxKids: account.maxKids,
+    builtIn: account.builtIn,
+  };
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -85,10 +114,10 @@ function base64ToBytes(value: string): ArrayBuffer {
   return buffer;
 }
 
-async function hashPassword(password: string, salt: string): Promise<string> {
+async function hashPassword(password: string, salt: string, iterations = ITERATIONS): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: base64ToBytes(salt), iterations: 120_000, hash: "SHA-256" },
+    { name: "PBKDF2", salt: base64ToBytes(salt), iterations, hash: "SHA-256" },
     key,
     256,
   );
@@ -98,7 +127,7 @@ async function hashPassword(password: string, salt: string): Promise<string> {
 function usernameError(username: string): string | null {
   const key = canon(username);
   if (key.length < 3) return "auth.username";
-  if (accounts.some((account) => canon(account.username) === key)) return "auth.taken";
+  if (allAccounts().some((account) => canon(account.username) === key)) return "auth.taken";
   return null;
 }
 
@@ -132,12 +161,12 @@ export function useSession(): PublicAccount | null {
 }
 
 export function hasAdmin(): boolean {
-  return accounts.some((account) => account.role === "admin");
+  return allAccounts().some((account) => account.role === "admin");
 }
 
 export async function authenticate(username: string, password: string): Promise<PublicAccount> {
-  const account = accounts.find((item) => canon(item.username) === canon(username));
-  const hash = await hashPassword(password, account?.salt ?? DUMMY_SALT);
+  const account = allAccounts().find((item) => canon(item.username) === canon(username));
+  const hash = await hashPassword(password, account?.salt ?? DUMMY_SALT, account?.iterations);
   if (!account || hash !== account.hash) {
     throw new Error("auth.login");
   }
@@ -145,7 +174,7 @@ export async function authenticate(username: string, password: string): Promise<
 }
 
 export function startSession(id: string) {
-  if (!accounts.some((account) => account.id === id)) return;
+  if (!allAccounts().some((account) => account.id === id)) return;
   sessionId = id;
   emitSession();
 }
@@ -174,19 +203,29 @@ export function subscribeAuth(listener: () => void): () => void {
   };
 }
 
-export async function claimAdminSetup(code: string): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch("/api/admin-setup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
-    });
-  } catch {
-    throw new Error("auth.setupLocked");
-  }
-  if (response.status === 403) throw new Error("auth.setup");
-  if (!response.ok) throw new Error("auth.setupLocked");
+function signedInAdmin(): boolean {
+  return allAccounts().some((account) => account.id === sessionId && account.role === "admin");
+}
+
+export function kidLimit(account: Pick<PublicAccount, "maxKids"> | null | undefined): number {
+  return account?.maxKids ?? DEFAULT_KIDS;
+}
+
+export function parentKidLimit(id: string): number {
+  return kidLimit(accounts.find((account) => account.id === id && account.role === "parent"));
+}
+
+export function setKidLimit(id: string, limit: number) {
+  if (!signedInAdmin()) throw new Error("auth.admin");
+  const value = Math.min(MAX_KIDS, Math.max(1, Math.round(limit)));
+  let found = false;
+  accounts = accounts.map((account) => {
+    if (account.id !== id || account.role !== "parent") return account;
+    found = true;
+    return { ...account, maxKids: value === DEFAULT_KIDS ? undefined : value };
+  });
+  if (!found) throw new Error("auth.missing");
+  emitAccounts();
 }
 
 export async function createAccount(input: {
@@ -194,11 +233,8 @@ export async function createAccount(input: {
   username: string;
   password: string;
   name: string;
-  setupCode?: string;
 }): Promise<string> {
-  if (input.role === "admin" && !hasAdmin()) {
-    await claimAdminSetup(input.setupCode ?? "");
-  }
+  if (input.role === "admin" && !signedInAdmin()) throw new Error("auth.admin");
   const username = input.username.trim();
   const problem = usernameError(username) ?? passwordError(input.password);
   if (problem) throw new Error(problem);
@@ -217,9 +253,10 @@ export async function createAccount(input: {
 }
 
 export async function changePassword(id: string, current: string, next: string) {
+  if (owner?.id === id) throw new Error("auth.builtin");
   const account = accounts.find((item) => item.id === id);
   if (!account) throw new Error("auth.missing");
-  const hash = await hashPassword(current, account.salt);
+  const hash = await hashPassword(current, account.salt, account.iterations);
   if (hash !== account.hash) throw new Error("auth.current");
   await setPassword(id, next);
 }
@@ -233,7 +270,7 @@ export async function setPassword(id: string, password: string) {
   accounts = accounts.map((account) => {
     if (account.id !== id) return account;
     found = true;
-    return { ...account, salt, hash };
+    return { ...account, salt, hash, iterations: undefined };
   });
   if (!found) throw new Error("auth.missing");
   emitAccounts();
@@ -243,7 +280,7 @@ export function deleteAccount(id: string) {
   const target = accounts.find((account) => account.id === id);
   if (!target) return;
   if (target.id === sessionId) throw new Error("auth.self");
-  const admins = accounts.filter((account) => account.role === "admin").length;
+  const admins = allAccounts().filter((account) => account.role === "admin").length;
   if (target.role === "admin" && admins <= 1) {
     throw new Error("auth.last");
   }

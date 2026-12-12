@@ -602,6 +602,8 @@ select.text-input { font-size: 1rem; min-height: 52px; }
   border-top: 1px solid var(--line);
 }
 .account-row .actions { justify-content: flex-end; }
+.kid-limit { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.kid-limit .ghost.slim { min-width: 44px; }
 
 .text-link {
   border: 0;

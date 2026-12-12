@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { GradeId } from "../data/types";
-import { knownParentIds, signedInParentId, subscribeAuth } from "./auth";
+import { knownParentIds, parentKidLimit, signedInParentId, subscribeAuth } from "./auth";
 import { getTopics } from "./content";
 import { previousKey, todayKey } from "./format";
 
@@ -163,9 +163,27 @@ export function useChildren(): Profile[] {
   return useSyncExternalStore(subscribe, () => visible, () => emptyChildren);
 }
 
-export function createProfile(input: { name: string; avatar: string; grade: GradeId }) {
+let counted: Profile[] | null = null;
+let counts: Record<string, number> = {};
+
+function childCounts(): Record<string, number> {
+  if (counted === store.children) return counts;
+  counted = store.children;
+  counts = {};
+  for (const child of store.children) {
+    if (child.ownerId) counts[child.ownerId] = (counts[child.ownerId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function useChildCounts(): Record<string, number> {
+  return useSyncExternalStore(subscribe, childCounts, () => counts);
+}
+
+export function createProfile(input: { name: string; avatar: string; grade: GradeId }): boolean {
   const ownerId = signedInParentId();
-  if (!ownerId) return;
+  if (!ownerId) return false;
+  if (household(store.children, ownerId).length >= parentKidLimit(ownerId)) return false;
   const child: Profile = {
     id: newId(),
     ownerId,
@@ -177,6 +195,7 @@ export function createProfile(input: { name: string; avatar: string; grade: Grad
     days: {},
   };
   emit({ activeId: child.id, boardOwnerId: ownerId, children: [...store.children, child] });
+  return true;
 }
 
 export function switchProfile(id: string) {
