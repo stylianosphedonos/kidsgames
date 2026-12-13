@@ -30,3 +30,8 @@ ios/App/Pods
 ios/DerivedData
 xcuserdata
 *.xcuserstate
+
+# Play upload key. The keystore lives outside the repo.
+*.jks
+*.keystore
+android/keystore.properties

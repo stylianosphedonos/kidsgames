@@ -283,6 +283,49 @@ export async function setPassword(id: string, password: string) {
   emitAccounts();
 }
 
+const REVIEW_FLAG = "faros.review.v1";
+
+/** Accounts stored only on the device, so a fresh install still has a way in for review. */
+export async function ensureReviewAccess(): Promise<boolean> {
+  try {
+    if (localStorage.getItem(REVIEW_FLAG) || accounts.length > 0) {
+      localStorage.setItem(REVIEW_FLAG, "1");
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  accounts = [
+    ...accounts,
+    {
+      id: "acct-review-admin",
+      role: "admin",
+      username: "admin",
+      name: "Admin",
+      salt: "3o8JIh0aRU8y7nOyLCUJoQ==",
+      hash: "N+80jw/UFRQpTn43HMLET9+me25oqUopCHoWICpju3I=",
+      iterations: 600_000,
+    },
+    {
+      id: "acct-review-parent",
+      role: "parent",
+      username: "parent",
+      name: "Parent",
+      salt: "OZWwHcVyXQaExIm405DbhA==",
+      hash: "ZttM/6Juufnzf1Eet+Y4IWoubX0VxIUDlssoJ9EuggU=",
+      iterations: 120_000,
+    },
+  ];
+  emitAccounts();
+  startSession("acct-review-parent");
+  try {
+    localStorage.setItem(REVIEW_FLAG, "1");
+  } catch {
+    /* private mode */
+  }
+  return true;
+}
+
 export function deleteAccount(id: string) {
   const target = accounts.find((account) => account.id === id);
   if (!target) return;
