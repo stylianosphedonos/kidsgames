@@ -1,30 +1,32 @@
 import { useState } from "react";
 import type { SubjectId } from "../data/types";
-import { GRADES, SUBJECTS } from "../data/grades";
+import { SUBJECTS } from "../data/grades";
 import { dailyTopic, suggestedTopic, topicsFor } from "../data/curriculum";
 import { useSession } from "../lib/auth";
 import { useContentVersion } from "../lib/content";
 import { fill, useI18n } from "../lib/i18n";
 import { gradeCopy, subjectLabel } from "../lib/labels";
 import { localizeTopic } from "../lib/localize";
-import { gradeStars, streakCount, updateProfile, useProfile } from "../lib/progress";
+import { gradeStars, streakCount, useProfile } from "../lib/progress";
 import { greekDate, meterStars, starWord, streakLabel, todayKey } from "../lib/format";
 import { maxStars } from "../lib/questions";
 import { AvatarFace } from "../components/AvatarFace";
-import { ChildSwitch } from "../components/ChildSwitch";
 import { Brand } from "../components/Logo";
 import { PrivacyLink } from "../components/PrivacyLink";
 import { Stars } from "../components/Stars";
+import { ParentPanel } from "./Parent";
 
 export function Dashboard({
   onPlay,
   onParent,
+  onLogout,
   onAdmin,
   onStars,
   onAddChild,
 }: {
   onPlay: (id: string) => void;
   onParent: () => void;
+  onLogout: () => void;
   onAdmin: () => void;
   onStars: () => void;
   onAddChild: () => void;
@@ -53,7 +55,7 @@ export function Dashboard({
   return (
     <div className="shell">
       <header className="topbar">
-        <Brand onRegister={onAdmin} onParents={onParent} />
+        <Brand onRegister={onAdmin} onParents={canEdit ? undefined : onParent} />
         <div className="stats">
           <button type="button" className="stat" onClick={onStars}>
             ★ {starWord(gradeStars(profile))}
@@ -68,31 +70,7 @@ export function Dashboard({
           {grade.title} · {greekDate()}
         </p>
         <h1>{profile.name ? fill(t.helloName, { name: profile.name }) : t.hello} <AvatarFace value={profile.avatar} /></h1>
-        {canEdit && session ? (
-          <>
-            <p className="kicker">{fill(t.parentConnected, { name: session.name })}</p>
-            <ChildSwitch onAdd={onAddChild} />
-            <p className="label">{t.grade}</p>
-            <div className="grade-switch" role="group" aria-label={t.grade}>
-              {GRADES.map((item) => {
-                const shown = gradeCopy(item.id, t);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={profile.grade === item.id ? "pill on" : "pill"}
-                    aria-pressed={profile.grade === item.id}
-                    onClick={() => updateProfile({ grade: item.id })}
-                  >
-                    {shown.label}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <p className="fine">{t.lockedChild}</p>
-        )}
+        {canEdit ? <ParentPanel onLogout={onLogout} onAddChild={onAddChild} /> : <p className="fine">{t.lockedChild}</p>}
         <section className="today">
           <div className="goal">
             <p className="label">{t.dailyGoal}</p>

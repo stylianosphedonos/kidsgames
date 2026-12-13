@@ -10,7 +10,6 @@ import { useChildren, useProfile } from "./lib/progress";
 import { Admin } from "./screens/Admin";
 import { Dashboard } from "./screens/Dashboard";
 import { Login } from "./screens/Login";
-import { Parent } from "./screens/Parent";
 import { Play } from "./screens/Play";
 import { StarsView } from "./screens/Stars";
 import { Privacy } from "./screens/Privacy";
@@ -138,21 +137,6 @@ export default function App() {
     return <Welcome onAdmin={openAdmin} />;
   }
 
-  if (view.name === "parent") {
-    return (
-      <Parent
-        onExit={() => setView({ name: "home" })}
-        onLogout={() => {
-          logout();
-          setView({ name: "home" });
-        }}
-        onPlay={openTopic}
-        onAdmin={openAdmin}
-        onAddChild={() => setView({ name: "add-child" })}
-      />
-    );
-  }
-
   if (view.name === "stars") {
     return <StarsView onExit={() => setView({ name: "home" })} onPlay={openTopic} onAdmin={openAdmin} />;
   }
@@ -161,6 +145,10 @@ export default function App() {
     <Dashboard
       onPlay={openTopic}
       onParent={() => setView({ name: "parent" })}
+      onLogout={() => {
+        logout();
+        setView({ name: "home" });
+      }}
       onAdmin={openAdmin}
       onStars={() => setView({ name: "stars" })}
       onAddChild={() => setView({ name: "add-child" })}
