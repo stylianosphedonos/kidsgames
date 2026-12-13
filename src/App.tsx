@@ -13,6 +13,7 @@ import { Login } from "./screens/Login";
 import { Parent } from "./screens/Parent";
 import { Play } from "./screens/Play";
 import { StarsView } from "./screens/Stars";
+import { Privacy } from "./screens/Privacy";
 import { StartGate, Welcome } from "./screens/Welcome";
 
 type View =
@@ -30,23 +31,35 @@ export default function App() {
   useContentVersion();
   const [view, setView] = useState<View>({ name: "home" });
   const [admin, setAdmin] = useState(() => window.location.hash === "#admin");
+  const [privacy, setPrivacy] = useState(() => window.location.hash === "#privacy");
   const topicId = view.name === "play" ? view.topicId : null;
   const playGrade = view.name === "play" ? view.grade : null;
   const found = topicId && playGrade ? getTopic(topicId, playGrade) : undefined;
   const topic = found ? localizeTopic(found, locale) : undefined;
 
   useEffect(() => {
-    const sync = () => setAdmin(window.location.hash === "#admin");
+    const sync = () => {
+      setAdmin(window.location.hash === "#admin");
+      setPrivacy(window.location.hash === "#privacy");
+    };
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
 
   useEffect(() => {
-    if (admin && session?.role !== "admin") document.title = t.docAdminLogin;
+    if (privacy) document.title = t.privacyDoc;
+    else if (admin && session?.role !== "admin") document.title = t.docAdminLogin;
     else if (admin) document.title = t.docAdmin;
     else if (view.name === "parent" && session?.role !== "parent") document.title = t.docParentLogin;
     else document.title = profile ? fill(t.docGrade, { title: gradeCopy(profile.grade, t).title }) : t.docHome;
-  }, [admin, profile, session, view.name, t]);
+  }, [admin, privacy, profile, session, view.name, t]);
+
+  function closePrivacy() {
+    if (window.location.hash === "#privacy") {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    setPrivacy(false);
+  }
 
   function openAdmin() {
     if (window.location.hash !== "#admin") window.location.hash = "admin";
@@ -64,6 +77,8 @@ export default function App() {
     if (!profile) return;
     setView({ name: "play", topicId: id, grade: profile.grade, back: "home" });
   }
+
+  if (privacy) return <Privacy onClose={closePrivacy} />;
 
   if (admin) {
     if (session?.role !== "admin") {

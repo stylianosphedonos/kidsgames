@@ -13,6 +13,7 @@ import { maxStars } from "../lib/questions";
 import { AvatarFace } from "../components/AvatarFace";
 import { ChildSwitch } from "../components/ChildSwitch";
 import { Brand } from "../components/Logo";
+import { PrivacyLink } from "../components/PrivacyLink";
 import { Stars } from "../components/Stars";
 
 export function Parent({
@@ -254,6 +255,7 @@ export function Parent({
             </div>
           )}
         </section>
+        <PrivacyLink />
       </main>
     </div>
   );

@@ -322,6 +322,13 @@ h1 .avatar-face { width: 1.15em; height: 1.15em; min-width: 36px; min-height: 36
 .star.on { color: var(--sun); }
 
 .foot { margin-top: 22px; color: var(--muted); font-weight: 700; }
+.privacy-frame {
+  width: 100%;
+  height: calc(100dvh - 88px);
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+}
 
 .playbar {
   display: flex;

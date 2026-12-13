@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ADMIN_PASSWORD_MIN, authenticate, createAccount, hasAdmin, startSession, type Role } from "../lib/auth";
 import { explain, fill, useI18n } from "../lib/i18n";
 import { Brand } from "../components/Logo";
+import { PrivacyLink } from "../components/PrivacyLink";
 
 export function Login({
   role,
@@ -102,6 +103,7 @@ function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: 
           <button className="primary" type="submit" disabled={busy}>
             {t.createAndEnter}
           </button>
+          <PrivacyLink />
         </form>
       </main>
     </div>
@@ -211,6 +213,7 @@ function SignIn({
             {registering ? t.signInInstead : t.registerInstead}
           </button>
         )}
+        <PrivacyLink />
       </main>
     </div>
   );

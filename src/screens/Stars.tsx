@@ -9,6 +9,7 @@ import { gradeStars, streakCount, useProfile } from "../lib/progress";
 import { maxStars } from "../lib/questions";
 import { AvatarFace } from "../components/AvatarFace";
 import { Brand } from "../components/Logo";
+import { PrivacyLink } from "../components/PrivacyLink";
 import { Stars } from "../components/Stars";
 
 export function StarsView({
@@ -95,6 +96,7 @@ export function StarsView({
           </section>
         ))}
         {gradeStars(profile) === 0 && <p className="fine">{t.starsEmpty}</p>}
+        <PrivacyLink />
       </main>
     </div>
   );

@@ -6,6 +6,7 @@ import { useI18n } from "../lib/i18n";
 import { avatarLabel, gradeCopy } from "../lib/labels";
 import { createProfile } from "../lib/progress";
 import { Brand, Logo } from "../components/Logo";
+import { PrivacyLink } from "../components/PrivacyLink";
 
 export function StartGate({ onParent, onAdmin }: { onParent: () => void; onAdmin: () => void }) {
   const { t } = useI18n();
@@ -21,6 +22,7 @@ export function StartGate({ onParent, onAdmin }: { onParent: () => void; onAdmin
         <button type="button" className="primary" onClick={onParent}>
           {t.parents}
         </button>
+        <PrivacyLink />
       </main>
     </div>
   );
@@ -116,6 +118,7 @@ export function Welcome({
             {t.letsPlay}
           </button>
           <p className="fine">{t.changeGradeLater}</p>
+          <PrivacyLink />
         </form>
       </main>
     </div>
