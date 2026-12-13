@@ -8,6 +8,7 @@ import { wave2EnTopics } from "../i18n/topics.wave2.en";
 import { wave3EnTopics } from "../i18n/topics.wave3.en";
 import { wave4EnTopics } from "../i18n/topics.wave4.en";
 import { wave5EnTopics } from "../i18n/topics.wave5.en";
+import { wave6EnTopics } from "../i18n/topics.wave6.en";
 import { getTopics } from "../lib/content";
 import { seededShuffle } from "../lib/random";
 
@@ -86,7 +87,7 @@ function assertNoDuplicates(list: Topic[], english: Record<string, { title: stri
   }
 }
 
-const englishCopy = { ...enTopics, ...extraEnTopics, ...waveEnTopics, ...wave2EnTopics, ...wave3EnTopics, ...wave4EnTopics, ...wave5EnTopics };
+const englishCopy = { ...enTopics, ...extraEnTopics, ...waveEnTopics, ...wave2EnTopics, ...wave3EnTopics, ...wave4EnTopics, ...wave5EnTopics, ...wave6EnTopics };
 
 function assertEnglish(list: Topic[]) {
   for (const topic of list) {

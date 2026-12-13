@@ -7,6 +7,7 @@ import { wave2EnTopics } from "../i18n/topics.wave2.en";
 import { wave3EnTopics } from "../i18n/topics.wave3.en";
 import { wave4EnTopics } from "../i18n/topics.wave4.en";
 import { wave5EnTopics } from "../i18n/topics.wave5.en";
+import { wave6EnTopics } from "../i18n/topics.wave6.en";
 import { getLocale, t, type Locale } from "./i18n";
 
 const enTopics = {
@@ -17,6 +18,7 @@ const enTopics = {
   ...wave3EnTopics,
   ...wave4EnTopics,
   ...wave5EnTopics,
+  ...wave6EnTopics,
 };
 
 const byGreek = new Map<string, QuestionCopy>();

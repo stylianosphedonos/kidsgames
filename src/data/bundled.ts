@@ -8,6 +8,7 @@ import { wave2Topics } from "./wave2";
 import { wave3Topics } from "./wave3";
 import { wave4Topics } from "./wave4";
 import { wave5Topics } from "./wave5";
+import { wave6Topics } from "./wave6";
 import { worldTopics } from "./world";
 import type { Topic } from "./types";
 
@@ -23,4 +24,5 @@ export const bundledTopics: Topic[] = [
   ...wave3Topics,
   ...wave4Topics,
   ...wave5Topics,
+  ...wave6Topics,
 ];
