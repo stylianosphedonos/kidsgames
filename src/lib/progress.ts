@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { GradeId } from "../data/types";
 import { knownParentIds, parentKidLimit, signedInParentId, subscribeAuth } from "./auth";
+import { englishTopics } from "../data/english";
 import { getTopics } from "./content";
 import { previousKey, todayKey } from "./format";
 
@@ -271,7 +272,7 @@ export function streakCount(days: Record<string, number>, today = todayKey()): n
 }
 
 export function gradeStars(current: Profile): number {
-  const ids = new Set(getTopics().filter((topic) => topic.grade === current.grade).map((topic) => topic.id));
+  const ids = new Set([...getTopics(), ...englishTopics].filter((topic) => topic.grade === current.grade).map((topic) => topic.id));
   return Object.entries(current.topics).reduce((sum, [id, row]) => {
     if (ids.has(id) || id.startsWith(`daily-${current.grade}-`)) return sum + row.stars;
     return sum;

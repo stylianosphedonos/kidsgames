@@ -1,5 +1,6 @@
 import type { GradeId, Question, SubjectId, Topic } from "./types";
 import { bundledTopics } from "./bundled";
+import { englishTopics } from "./english";
 import { SUBJECTS } from "./grades";
 import { extraEnTopics } from "../i18n/topics.more.en";
 import { enTopics } from "../i18n/topics.en";
@@ -11,6 +12,7 @@ import { wave5EnTopics } from "../i18n/topics.wave5.en";
 import { wave6EnTopics } from "../i18n/topics.wave6.en";
 import { wave7EnTopics } from "../i18n/topics.wave7.en";
 import { getTopics } from "../lib/content";
+import { getLocale } from "../lib/i18n";
 import { seededShuffle } from "../lib/random";
 
 // Original exercises for Cyprus primary school. Language and maths come
@@ -114,19 +116,26 @@ function assertEnglish(list: Topic[]) {
   }
 }
 
-assertCurriculum(bundledTopics);
+assertCurriculum([...bundledTopics, ...englishTopics]);
 assertEnglish(bundledTopics);
 assertNoDuplicates(bundledTopics, englishCopy);
+assertNoDuplicates(englishTopics, {});
+
+function playable(): Topic[] {
+  const topics = getTopics();
+  if (getLocale() !== "en") return topics;
+  return [...topics.filter((topic) => topic.subject !== "language"), ...englishTopics];
+}
 
 export function topicsFor(grade: GradeId, subject: SubjectId): Topic[] {
-  return getTopics().filter((topic) => topic.grade === grade && topic.subject === subject);
+  return playable().filter((topic) => topic.grade === grade && topic.subject === subject);
 }
 
 export function dailyTopic(grade: GradeId, date: string): Topic {
-  const language = getTopics()
+  const language = playable()
     .filter((topic) => topic.grade === grade && topic.subject === "language")
     .flatMap((topic) => topic.questions);
-  const maths = getTopics()
+  const maths = playable()
     .filter((topic) => topic.grade === grade && topic.subject === "maths")
     .flatMap((topic) => topic.questions);
   const languageCount = Math.min(Number(date.slice(-1)) % 2 === 0 ? 3 : 2, language.length);
@@ -154,11 +163,11 @@ export function getTopic(id: string, grade: GradeId): Topic | undefined {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
     return dailyTopic(grade, date);
   }
-  return getTopics().find((topic) => topic.id === id && topic.grade === grade);
+  return [...getTopics(), ...englishTopics].find((topic) => topic.id === id && topic.grade === grade);
 }
 
 export function suggestedTopic(grade: GradeId, progress: Record<string, { stars: number } | undefined>): Topic | undefined {
-  const list = getTopics().filter((topic) => topic.grade === grade);
+  const list = playable().filter((topic) => topic.grade === grade);
   if (list.length === 0) return undefined;
   const open = list.find((topic) => {
     const stars = progress[topic.id]?.stars ?? 0;
