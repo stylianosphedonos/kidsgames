@@ -118,6 +118,7 @@ const el = {
   showAnswer: "Δείξε την απάντηση",
   seeResult: "Δες το αποτέλεσμα",
   theAnswer: "Η απάντηση: {answer}",
+  or: "ή",
   pickOne: "Διάλεξε τουλάχιστον μία.",
   typeNumber: "Γράψε έναν αριθμό.",
   yourAnswer: "Η απάντησή σου",
@@ -360,7 +361,7 @@ const en: { [K in keyof typeof el]: Widen<(typeof el)[K]> } = {
   name: "Name",
   grade: "Class",
   subject: "Subject",
-  language: "Language",
+  language: "Greek",
   maths: "Maths",
   world: "World",
   history: "History",
@@ -373,7 +374,7 @@ const en: { [K in keyof typeof el]: Widen<(typeof el)[K]> } = {
   you: "you",
   welcomeKicker: "Cyprus primary school",
   welcomeTitle: "Which class are you in?",
-  welcomeLede: "Short language and maths games, from Α΄ to ΣΤ΄, plus a little about our place and its history. Five questions at a time, and an explanation after each one.",
+  welcomeLede: "Short Greek and maths games for classes 1 to 6, plus a little about Cyprus and its history. Five questions at a time, and an explanation after each one.",
   yourName: "Your name",
   pickAvatar: "Choose a character",
   letsPlay: "Let’s play",
@@ -397,11 +398,11 @@ const en: { [K in keyof typeof el]: Widen<(typeof el)[K]> } = {
   goalOpen: "Three short activities.",
   dailyPlayed: "You played this today. You can play it again.",
   subjects: "Subject",
-  footer: "Practice for Α΄–ΣΤ΄, aligned with the Cyprus primary school. Language and maths come first. The texts are original.",
+  footer: "Practice for classes 1–6, aligned with the Cyprus primary school curriculum. Greek and maths come first. The texts are original.",
   privacy: "Privacy",
   privacyDoc: "smartfrog · Privacy",
   dailyTitle: "Today’s practice",
-  dailySkill: "A little language, a little maths",
+  dailySkill: "A little Greek, a little maths",
   dailyLesson: "Five short questions from your class. What you finish today counts toward the daily goal.",
   progress: "Progress",
   noName: "No name",
@@ -417,7 +418,7 @@ const en: { [K in keyof typeof el]: Widen<(typeof el)[K]> } = {
   hintsOn: "On",
   hintsOff: "Off",
   classFocus: "What this class practises",
-  speechNote: "If Listen does not speak, add an English voice in the device settings.",
+  speechNote: "If Listen does not speak, add an English voice in the device settings. Add a Greek voice too, so the Greek words in the lessons are read properly.",
   speechNoteEn: "If Listen does not speak, add an English voice in the device settings.",
   clearStars: "Clear progress",
   keepStars: "Keep the stars",
@@ -448,6 +449,7 @@ const en: { [K in keyof typeof el]: Widen<(typeof el)[K]> } = {
   showAnswer: "Show the answer",
   seeResult: "See the result",
   theAnswer: "The answer: {answer}",
+  or: "or",
   pickOne: "Choose at least one.",
   typeNumber: "Type a number.",
   yourAnswer: "Your answer",
@@ -656,12 +658,12 @@ const en: { [K in keyof typeof el]: Widen<(typeof el)[K]> } = {
   themeUk: "United Kingdom",
   themeSpain: "Spain",
   avatars: ["Dolphin", "Owl", "Fox", "Turtle", "Cat", "Lion"],
-  gradeA: ["Α΄", "Α΄ Δημοτικού", "Letters, syllables and pairs to 10"],
-  gradeB: ["Β΄", "Β΄ Δημοτικού", "Words, tens and addition"],
-  gradeC: ["Γ΄", "Γ΄ Δημοτικού", "Texts, times tables and fractions"],
-  gradeD: ["Δ΄", "Δ΄ Δημοτικού", "Stories, angles and area"],
-  gradeE: ["Ε΄", "Ε΄ Δημοτικού", "Grammar, primes, LCM and GCD"],
-  gradeSt: ["ΣΤ΄", "ΣΤ΄ Δημοτικού", "Quiz, decimals, percentages and ratios"],
+  gradeA: ["1", "Class 1 (Α΄)", "Greek letters, syllables and pairs to 10"],
+  gradeB: ["2", "Class 2 (Β΄)", "Words, tens and addition"],
+  gradeC: ["3", "Class 3 (Γ΄)", "Texts, times tables and fractions"],
+  gradeD: ["4", "Class 4 (Δ΄)", "Stories, angles and area"],
+  gradeE: ["5", "Class 5 (Ε΄)", "Grammar, primes, LCM and GCD"],
+  gradeSt: ["6", "Class 6 (ΣΤ΄)", "Quiz, decimals, percentages and ratios"],
 };
 
 type Widen<T> = T extends readonly unknown[] ? readonly string[] : string;
@@ -670,12 +672,20 @@ export type Copy = { [K in keyof typeof el]: Widen<(typeof el)[K]> };
 
 const catalogs: Record<Locale, Copy> = { el, en };
 
+function deviceLocale(): Locale {
+  if (typeof navigator === "undefined") return "el";
+  const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+  return languages.some((tag) => tag?.toLowerCase().startsWith("el")) ? "el" : "en";
+}
+
 function readLocale(): Locale {
   try {
-    return localStorage.getItem(KEY) === "en" ? "en" : "el";
+    const stored = localStorage.getItem(KEY);
+    if (stored === "en" || stored === "el") return stored;
   } catch {
-    return "el";
+    /* private mode */
   }
+  return deviceLocale();
 }
 
 let locale: Locale = readLocale();
@@ -691,6 +701,10 @@ export function getLocale(): Locale {
 
 export function t(): Copy {
   return catalogs[locale];
+}
+
+export function catalog(which: Locale): Copy {
+  return catalogs[which];
 }
 
 export function fill(template: string, values: Record<string, string | number>): string {

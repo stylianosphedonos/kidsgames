@@ -1,4 +1,5 @@
 import type { Question } from "../data/types";
+import { t } from "./i18n";
 import { seededShuffle } from "./random";
 
 export function prepareQuestion(question: Question, seed: string): Question {
@@ -42,7 +43,7 @@ export function revealText(question: Question): string {
     case "order":
       return joinedParts(question.parts, question.join);
     case "input":
-      return question.answers.length > 1 ? question.answers.join(" ή ") : question.answers[0];
+      return question.answers.length > 1 ? question.answers.join(` ${t().or} `) : question.answers[0];
     case "match":
       return question.pairs.map(([left, right]) => `${left} – ${right}`).join(", ");
     case "bonds":

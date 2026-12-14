@@ -97,8 +97,8 @@ export const wave5EnTopics: Record<string, TopicCopy> = {
     skill: "Quickly, slowly, loudly, quietly",
     lesson: "Some words say how something is done. The hare runs quickly. The tortoise walks slowly. γρήγορα is an adverb: it says the manner. γρήγορος is an adjective: it says what someone is like. τρέχει needs an adverb.",
     questions: [
-      { prompt: "Ο λαγός τρέχει ___.", why: "τρέχει needs a word that says the manner: γρήγορα." },
-      { prompt: "Η χελώνα περπατά ___.", why: "περπατά needs an adverb: αργά." },
+      { prompt: "Choose the word that fits: Ο λαγός τρέχει ___.", why: "τρέχει needs a word that says the manner: γρήγορα." },
+      { prompt: "Choose the word that fits: Η χελώνα περπατά ___.", why: "περπατά needs an adverb: αργά." },
       {
         prompt: "Match the action with the manner that fits.",
         why: "The manner fits the action: a whisper is quiet, an experiment needs care.",
@@ -213,7 +213,7 @@ export const wave5EnTopics: Record<string, TopicCopy> = {
     questions: [
       { prompt: "A rectangle has 3 rows of 4 squares. How many squares is that?", why: "3 × 4 = 12." },
       { prompt: "2 rows of 7 squares. How many is that?", why: "2 × 7 = 14." },
-      { prompt: "Which has more squares?", why: "5 × 2 = 10 and 3 × 4 = 12. 12 is more." },
+      { prompt: "Which has more squares?", why: "5 × 2 = 10 and 3 × 4 = 12. 12 is more.", options: ["5 rows of 2", "3 rows of 4", "they are the same", "1 row of 3"] },
       { prompt: "A square has 3 squares on each side. How many squares are inside?", why: "3 × 3 = 9." },
       { prompt: "We find the number of squares by…", why: "Each row has the same number of squares. We multiply the rows.", options: ["rows times squares in a row", "rows plus one", "only the first row", "the corners times ten"] },
     ],
@@ -249,7 +249,7 @@ export const wave5EnTopics: Record<string, TopicCopy> = {
     questions: [
       { prompt: "How many children chose apple?", why: "4 squares × 5 = 20.", passage: bars },
       { prompt: "How many children chose banana?", why: "2 × 5 = 10.", passage: bars },
-      { prompt: "Which fruit did more children choose?", why: "Apple 20, orange 15, banana 10.", passage: bars },
+      { prompt: "Which fruit did more children choose?", why: "Apple 20, orange 15, banana 10.", passage: bars, options: ["apple", "banana", "orange", "all the same"] },
       { prompt: "How many children chose apple or orange, together?", why: "20 + 15 = 35. Orange is 3 × 5 = 15.", passage: bars },
       { prompt: "Each square in this bar chart is one child.", why: "The line above the chart says each square stands for 5 children.", options: ["True", "False"], passage: bars },
     ],

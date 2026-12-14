@@ -9,7 +9,7 @@ import { wave4EnTopics } from "../i18n/topics.wave4.en";
 import { wave5EnTopics } from "../i18n/topics.wave5.en";
 import { wave6EnTopics } from "../i18n/topics.wave6.en";
 import { wave7EnTopics } from "../i18n/topics.wave7.en";
-import { getLocale, t, type Locale } from "./i18n";
+import { catalog, getLocale, type Locale } from "./i18n";
 
 const enTopics = {
   ...writtenTopics,
@@ -38,7 +38,7 @@ function sameLength<T>(next: T[] | undefined, current: T[]): T[] {
 }
 
 function apply(question: Question, patch: QuestionCopy | undefined): Question {
-  const englishNumber = question.kind === "input" && question.placeholder === "Αριθμός" ? t().numberPlaceholder : undefined;
+  const englishNumber = question.kind === "input" && question.placeholder === "Αριθμός" ? catalog("en").numberPlaceholder : undefined;
   if (!patch) {
     return englishNumber && question.kind === "input" ? { ...question, placeholder: englishNumber } : question;
   }
@@ -79,7 +79,7 @@ export function localizeQuestion(question: Question, locale: Locale = getLocale(
 export function localizeTopic(topic: Topic, locale: Locale = getLocale()): Topic {
   if (locale === "el") return topic;
   if (topic.id.startsWith("daily-")) {
-    const copy = t();
+    const copy = catalog(locale);
     return {
       ...topic,
       title: copy.dailyTitle,

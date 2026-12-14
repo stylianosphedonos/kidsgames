@@ -1,7 +1,7 @@
 {
   "name": "smartfrog",
   "short_name": "smartfrog",
-  "description": "Παιχνίδια γλώσσας και μαθηματικών για το κυπριακό δημοτικό, από την Α΄ ως τη ΣΤ΄.",
+  "description": "Παιχνίδια γλώσσας και μαθηματικών για το κυπριακό δημοτικό, από την Α΄ ως τη ΣΤ΄. Greek and maths games for Cyprus primary school, classes 1 to 6.",
   "lang": "el",
   "start_url": "./",
   "scope": "./",

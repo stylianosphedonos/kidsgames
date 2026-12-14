@@ -45,8 +45,8 @@ export const extraEnTopics: Record<string, TopicCopy> = {
     skill: "Who, where, when, what",
     lesson: "A question asks for something and ends with ;. Ποιος asks for a person, πού for a place, πότε for a time and τι for a thing.",
     questions: [
-      { prompt: "___ μένεις;", why: "A place needs πού: Πού μένεις;" },
-      { prompt: "___ έρχεται ο παππούς;", why: "A time needs πότε: Πότε έρχεται ο παππούς;" },
+      { prompt: "Choose the question word: ___ μένεις;", why: "A place needs πού: Πού μένεις;" },
+      { prompt: "Choose the question word: ___ έρχεται ο παππούς;", why: "A time needs πότε: Πότε έρχεται ο παππούς;" },
       { prompt: "Which sentence is a question?", why: "A question ends with ; and asks for an answer." },
       { prompt: "«Ποιος» asks for…", why: "Ποιος and ποια ask for a person.", options: ["a place", "a person", "a time", "a colour"] },
       { prompt: "Put the words in order.", why: "Πού είναι το σχολείο; The question word comes first, then the place." },

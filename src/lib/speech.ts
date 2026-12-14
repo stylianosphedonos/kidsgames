@@ -14,11 +14,36 @@ const QUALITY_HINTS: [RegExp, number][] = [
 
 let voicesWatching = false;
 let keepAlive = 0;
-let nativeVoice: number | undefined;
+let nativeVoices = new Map<string, number | undefined>();
 let nativeReady = false;
+let speechRun = 0;
+
+const GREEK_LANG = "el-GR";
+const WORD = /[\u0370-\u03FF\u1F00-\u1FFF]+|[A-Za-z]+/g;
+const GREEK_WORD = /^[\u0370-\u03FF\u1F00-\u1FFF]/;
+
+type Segment = { text: string; lang: string };
 
 function speechLang(): string {
-  return getLocale() === "en" ? "en-GB" : "el-GR";
+  return getLocale() === "en" ? "en-GB" : GREEK_LANG;
+}
+
+function speechSegments(text: string): Segment[] {
+  const base = speechLang();
+  if (base === GREEK_LANG) return [{ text, lang: base }];
+  const segments: Segment[] = [];
+  let start = 0;
+  let lang = base;
+  for (const match of text.matchAll(WORD)) {
+    const next = GREEK_WORD.test(match[0]) ? GREEK_LANG : base;
+    if (next !== lang && match.index > start) {
+      segments.push({ text: text.slice(start, match.index), lang });
+      start = match.index;
+    }
+    lang = next;
+  }
+  segments.push({ text: text.slice(start), lang });
+  return segments.filter((segment) => /[\p{L}\p{N}]/u.test(segment.text));
 }
 
 function voiceScore(voiceLang: string, name: string, lang: string): number {
@@ -80,14 +105,12 @@ function watchVoices() {
   synth.getVoices();
 }
 
-async function prepareNativeVoice() {
-  const lang = speechLang();
+async function nativeVoiceFor(lang: string): Promise<{ supported: boolean; voice?: number }> {
+  if (nativeVoices.has(lang)) return { supported: true, voice: nativeVoices.get(lang) };
   const { supported } = await TextToSpeech.isLanguageSupported({ lang });
-  nativeReady = supported;
-  nativeVoice = undefined;
-  if (!supported) return;
+  if (!supported) return { supported };
   const { voices } = await TextToSpeech.getSupportedVoices();
-  let best = -1;
+  let best: number | undefined;
   let bestScore = 0;
   voices.forEach((voice, index) => {
     const score = voiceScore(voice.lang, voice.name, lang);
@@ -96,7 +119,13 @@ async function prepareNativeVoice() {
       bestScore = score;
     }
   });
-  if (best >= 0) nativeVoice = best;
+  nativeVoices.set(lang, best);
+  return { supported, voice: best };
+}
+
+async function prepareNativeVoice() {
+  nativeVoices = new Map();
+  nativeReady = (await nativeVoiceFor(speechLang())).supported;
 }
 
 export async function prepareSpeech() {
@@ -116,31 +145,47 @@ function speakWeb(text: string, rate: number) {
   const synth = window.speechSynthesis;
   if (isAppleTouch() && (synth.speaking || synth.pending)) synth.pause();
   synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = speechLang();
-  const voice = bestVoice(utterance.lang);
-  if (voice) utterance.voice = voice;
-  utterance.rate = rate;
-  utterance.onend = clearKeepAlive;
-  utterance.onerror = clearKeepAlive;
+  const segments = speechSegments(text);
   synth.resume();
-  synth.speak(utterance);
+  segments.forEach((segment, index) => {
+    const utterance = new SpeechSynthesisUtterance(segment.text);
+    const voice = bestVoice(segment.lang) ?? bestVoice(speechLang());
+    utterance.lang = voice?.lang ?? segment.lang;
+    if (voice) utterance.voice = voice;
+    utterance.rate = rate;
+    if (index === segments.length - 1) {
+      utterance.onend = clearKeepAlive;
+      utterance.onerror = clearKeepAlive;
+    }
+    synth.speak(utterance);
+  });
   armKeepAlive();
 }
 
 async function speakNative(text: string, rate: number) {
+  const run = ++speechRun;
   if (!nativeReady) await prepareNativeVoice();
   if (!nativeReady) return;
   await TextToSpeech.stop();
-  await TextToSpeech.speak({
-    text,
-    lang: speechLang(),
-    rate,
-    pitch: 1,
-    volume: 1,
-    category: "playback",
-    ...(nativeVoice === undefined ? {} : { voice: nativeVoice }),
-  });
+  for (const segment of speechSegments(text)) {
+    if (run !== speechRun) return;
+    let lang = segment.lang;
+    let found = await nativeVoiceFor(lang);
+    if (!found.supported) {
+      lang = speechLang();
+      found = await nativeVoiceFor(lang);
+    }
+    if (run !== speechRun) return;
+    await TextToSpeech.speak({
+      text: segment.text,
+      lang,
+      rate,
+      pitch: 1,
+      volume: 1,
+      category: "playback",
+      ...(found.voice === undefined ? {} : { voice: found.voice }),
+    });
+  }
 }
 
 export function speak(text: string, rate = 0.94) {
@@ -154,6 +199,7 @@ export function speak(text: string, rate = 0.94) {
 }
 
 export function stopSpeak() {
+  speechRun++;
   clearKeepAlive();
   if (Capacitor.isNativePlatform()) {
     void TextToSpeech.stop().catch(() => undefined);

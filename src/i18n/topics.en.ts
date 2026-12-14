@@ -152,11 +152,11 @@ export const enTopics: Record<string, TopicCopy> = {
     skill: "The gender of a noun",
     lesson: "The article tells us the gender. Ο for masculine, η for feminine, το for neuter.",
     questions: [
-      { prompt: "___ σκύλος κοιμάται.", why: "Ο σκύλος is masculine." },
-      { prompt: "___ θάλασσα είναι ήρεμη.", why: "Η θάλασσα is feminine." },
-      { prompt: "___ βιβλίο είναι καινούριο.", why: "Το βιβλίο is neuter." },
-      { prompt: "___ μητέρα διαβάζει.", why: "Η μητέρα is feminine." },
-      { prompt: "___ σχολείο είναι κλειστό.", why: "Το σχολείο is neuter." },
+      { prompt: "Choose the article: ___ σκύλος κοιμάται.", why: "Ο σκύλος is masculine." },
+      { prompt: "Choose the article: ___ θάλασσα είναι ήρεμη.", why: "Η θάλασσα is feminine." },
+      { prompt: "Choose the article: ___ βιβλίο είναι καινούριο.", why: "Το βιβλίο is neuter." },
+      { prompt: "Choose the article: ___ μητέρα διαβάζει.", why: "Η μητέρα is feminine." },
+      { prompt: "Choose the article: ___ σχολείο είναι κλειστό.", why: "Το σχολείο is neuter." },
     ],
   },
   "c-adjectives": {
@@ -164,11 +164,11 @@ export const enTopics: Record<string, TopicCopy> = {
     skill: "They agree with the noun",
     lesson: "The adjective changes with the noun. Η μπάλα is feminine, so we say κόκκινη, not κόκκινος.",
     questions: [
-      { prompt: "η ___ μπάλα", why: "Η μπάλα is feminine: η κόκκινη μπάλα." },
-      { prompt: "ο ___ ουρανός", why: "Ο ουρανός is masculine: ο γαλάζιος ουρανός." },
-      { prompt: "το ___ μήλο", why: "Το μήλο is neuter: το κόκκινο μήλο." },
-      { prompt: "οι ___ γάτες", why: "Οι γάτες is feminine plural: οι μικρές γάτες." },
-      { prompt: "ένα ___ παιδί", why: "Το παιδί is neuter: ένα χαρούμενο παιδί." },
+      { prompt: "Choose the adjective that fits: η ___ μπάλα", why: "Η μπάλα is feminine: η κόκκινη μπάλα." },
+      { prompt: "Choose the adjective that fits: ο ___ ουρανός", why: "Ο ουρανός is masculine: ο γαλάζιος ουρανός." },
+      { prompt: "Choose the adjective that fits: το ___ μήλο", why: "Το μήλο is neuter: το κόκκινο μήλο." },
+      { prompt: "Choose the adjective that fits: οι ___ γάτες", why: "Οι γάτες is feminine plural: οι μικρές γάτες." },
+      { prompt: "Choose the adjective that fits: ένα ___ παιδί", why: "Το παιδί is neuter: ένα χαρούμενο παιδί." },
     ],
   },
   "d-story": {
@@ -553,7 +553,7 @@ export const enTopics: Record<string, TopicCopy> = {
       { prompt: "Half of 10 is…", why: "10 ÷ 2 = 5." },
       { prompt: "A quarter of 8 is…", why: "8 ÷ 4 = 2. Four pieces of 2." },
       { prompt: "From the same pie, which piece is larger?", why: "The fewer pieces we cut, the bigger each one is. A half is the largest.", options: ["½ a half", "¼ a quarter", "⅛ an eighth"] },
-      { prompt: "A chocolate bar was cut into 4 equal pieces. Nefeli eats 1 piece. What part did she eat?", why: "1 of the 4 equal pieces is ¼." },
+      { prompt: "A chocolate bar was cut into 4 equal pieces. Nefeli eats 1 piece. What part did she eat?", why: "1 of the 4 equal pieces is ¼.", options: ["½", "¼", "⅛", "the whole bar"] },
     ],
   },
   "c-review": {
