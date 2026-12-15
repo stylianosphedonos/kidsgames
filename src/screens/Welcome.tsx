@@ -8,7 +8,15 @@ import { createProfile } from "../lib/progress";
 import { Brand, Logo } from "../components/Logo";
 import { PrivacyLink } from "../components/PrivacyLink";
 
-export function StartGate({ onParent, onAdmin }: { onParent: () => void; onAdmin: () => void }) {
+export function StartGate({
+  onParent,
+  onAdmin,
+  onSchool,
+}: {
+  onParent: () => void;
+  onAdmin: () => void;
+  onSchool: () => void;
+}) {
   const { t } = useI18n();
   return (
     <div className="shell narrow">
@@ -22,6 +30,9 @@ export function StartGate({ onParent, onAdmin }: { onParent: () => void; onAdmin
         <button type="button" className="primary" onClick={onParent}>
           {t.parents}
         </button>
+        <button type="button" className="ghost" onClick={onSchool}>
+          {t.schoolTablet}
+        </button>
         <PrivacyLink />
       </main>
     </div>
@@ -31,9 +42,11 @@ export function StartGate({ onParent, onAdmin }: { onParent: () => void; onAdmin
 export function Welcome({
   onAdmin,
   onCancel,
+  onSchool,
 }: {
   onAdmin: () => void;
   onCancel?: () => void;
+  onSchool?: () => void;
 }) {
   const grades = useGrades();
   const { t } = useI18n();
@@ -119,6 +132,11 @@ export function Welcome({
           </button>
           <p className="fine">{t.changeGradeLater}</p>
           <PrivacyLink />
+          {onSchool && (
+            <button type="button" className="text-link" onClick={onSchool}>
+              {t.schoolTablet}
+            </button>
+          )}
         </form>
       </main>
     </div>

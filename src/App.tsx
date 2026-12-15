@@ -1,18 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { getTopic } from "./data/curriculum";
 import type { GradeId } from "./data/types";
 import { kidLimit, logout, useSession } from "./lib/auth";
 import { useContentVersion } from "./lib/content";
 import { fill, useI18n } from "./lib/i18n";
 import { gradeCopy } from "./lib/labels";
+import type { LessonPlan } from "./lib/lessonCode";
 import { localizeTopic } from "./lib/localize";
 import { useChildren, useProfile } from "./lib/progress";
+import { schoolOn, useSchoolOn } from "./lib/school";
 import { Admin } from "./screens/Admin";
 import { Dashboard } from "./screens/Dashboard";
 import { Login } from "./screens/Login";
-import { Play } from "./screens/Play";
+import { Play, type LessonRound } from "./screens/Play";
 import { StarsView } from "./screens/Stars";
 import { Privacy } from "./screens/Privacy";
+import { EnableSchool, PinGate, SchoolHome, SittingSummary } from "./screens/School";
 import { StartGate, Welcome } from "./screens/Welcome";
 
 type View =
@@ -22,36 +25,141 @@ type View =
   | { name: "stars" }
   | { name: "add-child" };
 
+type RunningLesson = LessonPlan & {
+  index: number;
+  endsAt: number;
+  stars: number;
+  done: number;
+  round: number;
+};
+
+type Sitting = {
+  stars: number;
+  done: number;
+  partial: boolean;
+  reason: "time" | "leave";
+};
+
+type Phase =
+  | { name: "idle" }
+  | { name: "play"; lesson: RunningLesson }
+  | { name: "leave"; lesson: RunningLesson; partial: number }
+  | { name: "summary"; sitting: Sitting };
+
+type PhaseAction =
+  | { type: "begin"; lesson: RunningLesson }
+  | { type: "topic"; points: number }
+  | { type: "next" }
+  | { type: "time"; extra: number }
+  | { type: "ask-leave"; partial: number }
+  | { type: "cancel-leave" }
+  | { type: "confirm-leave" }
+  | { type: "finish" }
+  | { type: "reset" };
+
+function lessonOf(phase: Phase): RunningLesson | null {
+  if (phase.name === "play" || phase.name === "leave") return phase.lesson;
+  return null;
+}
+
+function reducePhase(phase: Phase, action: PhaseAction): Phase {
+  const lesson = lessonOf(phase);
+  switch (action.type) {
+    case "reset":
+    case "finish":
+      return phase.name === "idle" ? phase : { name: "idle" };
+    case "begin":
+      return { name: "play", lesson: action.lesson };
+    case "topic":
+      if (!lesson || (phase.name !== "play" && phase.name !== "leave")) return phase;
+      return { ...phase, lesson: { ...lesson, stars: lesson.stars + action.points, done: lesson.done + 1 } };
+    case "next":
+      if (phase.name !== "play") return phase;
+      return {
+        name: "play",
+        lesson: { ...phase.lesson, index: (phase.lesson.index + 1) % phase.lesson.ids.length, round: phase.lesson.round + 1 },
+      };
+    case "time":
+      if (!lesson) return phase;
+      return {
+        name: "summary",
+        sitting: { stars: lesson.stars + action.extra, done: lesson.done, partial: action.extra > 0, reason: "time" },
+      };
+    case "ask-leave":
+      if (phase.name !== "play") return phase;
+      return { name: "leave", lesson: phase.lesson, partial: action.partial };
+    case "cancel-leave":
+      if (phase.name !== "leave") return phase;
+      return { name: "play", lesson: phase.lesson };
+    case "confirm-leave":
+      if (phase.name !== "leave") return phase;
+      return {
+        name: "summary",
+        sitting: {
+          stars: phase.lesson.stars + phase.partial,
+          done: phase.lesson.done,
+          partial: phase.partial > 0,
+          reason: "leave",
+        },
+      };
+    default:
+      return phase;
+  }
+}
+
 export default function App() {
   const profile = useProfile();
   const children = useChildren();
   const session = useSession();
+  const school = useSchoolOn();
   const { locale, t } = useI18n();
   useContentVersion();
   const [view, setView] = useState<View>({ name: "home" });
-  const [admin, setAdmin] = useState(() => window.location.hash === "#admin");
+  const [admin, setAdmin] = useState(() => window.location.hash === "#admin" && !schoolOn());
   const [privacy, setPrivacy] = useState(() => window.location.hash === "#privacy");
+  const [enabling, setEnabling] = useState(false);
+  const [phase, dispatch] = useReducer(reducePhase, { name: "idle" });
+  const lesson = lessonOf(phase);
+  const summary = phase.name === "summary" ? phase.sitting : null;
   const topicId = view.name === "play" ? view.topicId : null;
   const playGrade = view.name === "play" ? view.grade : null;
-  const found = topicId && playGrade ? getTopic(topicId, playGrade) : undefined;
+  const lessonTopic = lesson ? getTopic(lesson.ids[lesson.index] ?? "", lesson.grade) : undefined;
+  const found = lessonTopic ?? (topicId && playGrade ? getTopic(topicId, playGrade) : undefined);
   const topic = found ? localizeTopic(found, locale) : undefined;
+  const followingId = lesson ? lesson.ids[(lesson.index + 1) % lesson.ids.length] : undefined;
+  const following = followingId && lesson ? getTopic(followingId, lesson.grade) : undefined;
+  const followingLocal = following ? localizeTopic(following, locale) : undefined;
+  const single = !lesson || !followingLocal || followingId === lesson.ids[lesson.index];
+
+  useEffect(() => {
+    if (!school) dispatch({ type: "reset" });
+  }, [school]);
 
   useEffect(() => {
     const sync = () => {
-      setAdmin(window.location.hash === "#admin");
-      setPrivacy(window.location.hash === "#privacy");
+      const hash = window.location.hash;
+      if (schoolOn() && hash === "#admin") {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        setAdmin(false);
+        setPrivacy(false);
+        return;
+      }
+      setAdmin(hash === "#admin");
+      setPrivacy(hash === "#privacy");
     };
     window.addEventListener("hashchange", sync);
+    sync();
     return () => window.removeEventListener("hashchange", sync);
   }, []);
 
   useEffect(() => {
     if (privacy) document.title = t.privacyDoc;
+    else if (school || enabling) document.title = t.docSchool;
     else if (admin && session?.role !== "admin") document.title = t.docAdminLogin;
     else if (admin) document.title = t.docAdmin;
     else if (view.name === "parent" && session?.role !== "parent") document.title = t.docParentLogin;
     else document.title = profile ? fill(t.docGrade, { title: gradeCopy(profile.grade, t).title }) : t.docHome;
-  }, [admin, privacy, profile, session, view.name, t]);
+  }, [admin, enabling, privacy, profile, school, session, view.name, t]);
 
   function closePrivacy() {
     if (window.location.hash === "#privacy") {
@@ -61,6 +169,7 @@ export default function App() {
   }
 
   function openAdmin() {
+    if (schoolOn()) return;
     if (window.location.hash !== "#admin") window.location.hash = "admin";
     setAdmin(true);
   }
@@ -77,7 +186,62 @@ export default function App() {
     setView({ name: "play", topicId: id, grade: profile.grade, back: "home" });
   }
 
+  function beginLesson(plan: LessonPlan) {
+    if (plan.ids.some((id) => !getTopic(id, plan.grade))) return;
+    dispatch({
+      type: "begin",
+      lesson: { ...plan, index: 0, endsAt: Date.now() + plan.minutes * 60_000, stars: 0, done: 0, round: 0 },
+    });
+  }
+
   if (privacy) return <Privacy onClose={closePrivacy} />;
+
+  if (school) {
+    const round: LessonRound | undefined = lesson
+      ? {
+          endsAt: lesson.endsAt,
+          round: lesson.round,
+          continueLabel: single || !followingLocal ? t.playAgain : fill(t.nextTopic, { title: followingLocal.title }),
+          single,
+          onTopicDone: (points) => dispatch({ type: "topic", points }),
+          onTimeUp: (extra) => dispatch({ type: "time", extra }),
+          onLeave: (partial) => dispatch({ type: "ask-leave", partial }),
+          onNext: () => dispatch({ type: "next" }),
+        }
+      : undefined;
+    return (
+      <>
+        {summary ? (
+          <SittingSummary
+            stars={summary.stars}
+            done={summary.done}
+            partial={summary.partial}
+            reason={summary.reason}
+            onDone={() => dispatch({ type: "finish" })}
+          />
+        ) : lesson && topic && round ? (
+          <Play
+            topic={topic}
+            lesson={round}
+            paused={phase.name === "leave"}
+            onExit={() => undefined}
+            onPlay={() => undefined}
+          />
+        ) : (
+          <SchoolHome onBegin={beginLesson} />
+        )}
+        {phase.name === "leave" && (
+          <PinGate
+            title={t.schoolLeave}
+            onCancel={() => dispatch({ type: "cancel-leave" })}
+            onSuccess={() => dispatch({ type: "confirm-leave" })}
+          />
+        )}
+      </>
+    );
+  }
+
+  if (enabling) return <EnableSchool onCancel={() => setEnabling(false)} />;
 
   if (admin) {
     if (session?.role !== "admin") {
@@ -132,9 +296,9 @@ export default function App() {
 
   if (!profile) {
     if (session?.role !== "parent") {
-      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} />;
+      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} onSchool={() => setEnabling(true)} />;
     }
-    return <Welcome onAdmin={openAdmin} />;
+    return <Welcome onAdmin={openAdmin} onSchool={() => setEnabling(true)} />;
   }
 
   if (view.name === "stars") {
@@ -152,6 +316,7 @@ export default function App() {
       onAdmin={openAdmin}
       onStars={() => setView({ name: "stars" })}
       onAddChild={() => setView({ name: "add-child" })}
+      onSchool={() => setEnabling(true)}
     />
   );
 }

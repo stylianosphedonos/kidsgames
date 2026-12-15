@@ -23,6 +23,7 @@ export function Dashboard({
   onAdmin,
   onStars,
   onAddChild,
+  onSchool,
 }: {
   onPlay: (id: string) => void;
   onParent: () => void;
@@ -30,6 +31,7 @@ export function Dashboard({
   onAdmin: () => void;
   onStars: () => void;
   onAddChild: () => void;
+  onSchool: () => void;
 }) {
   const profile = useProfile();
   const session = useSession();
@@ -137,6 +139,9 @@ export function Dashboard({
         </div>
         <p className="foot">{t.footer}</p>
         <PrivacyLink />
+        <button type="button" className="text-link" onClick={onSchool}>
+          {t.schoolTablet}
+        </button>
       </main>
     </div>
   );

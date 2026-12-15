@@ -15,20 +15,44 @@ import { Stars } from "../components/Stars";
 
 type Status = "idle" | "retry" | "correct" | "shown";
 
+export type LessonRound = {
+  endsAt: number;
+  round: number;
+  continueLabel: string;
+  single: boolean;
+  onTopicDone: (points: number) => void;
+  onTimeUp: (partial: number) => void;
+  onLeave: (partial: number) => void;
+  onNext: () => void;
+};
+
+function clock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
 export function Play({
   topic,
   onExit,
   onPlay,
+  lesson,
+  paused = false,
 }: {
   topic: Topic;
   onExit: () => void;
   onPlay: (id: string) => void;
+  lesson?: LessonRound;
+  paused?: boolean;
 }) {
   const [run, setRun] = useState(0);
   return (
     <PlaySession
-      key={`${topic.id}-${run}`}
+      key={`${topic.id}-${run}-${lesson?.round ?? 0}`}
       topic={topic}
+      lesson={lesson}
+      paused={paused}
       onExit={onExit}
       onReplay={() => setRun((value) => value + 1)}
       onNext={onPlay}
@@ -38,11 +62,15 @@ export function Play({
 
 function PlaySession({
   topic,
+  lesson,
+  paused,
   onExit,
   onReplay,
   onNext,
 }: {
   topic: Topic;
+  lesson?: LessonRound;
+  paused: boolean;
   onExit: () => void;
   onReplay: () => void;
   onNext: (id: string) => void;
@@ -68,6 +96,10 @@ function PlaySession({
   const [leaving, setLeaving] = useState(false);
   const locked = useRef(false);
   const saved = useRef(false);
+  const ended = useRef(false);
+  const pointsRef = useRef(0);
+  const lessonRef = useRef(lesson);
+  const [left, setLeft] = useState(() => (lesson ? Math.max(0, lesson.endsAt - Date.now()) : 0));
   const question = questions[index];
 
   useEffect(() => {
@@ -80,6 +112,29 @@ function PlaySession({
     stopSpeak();
   }, [index, finished]);
 
+  useEffect(() => {
+    lessonRef.current = lesson;
+  }, [lesson]);
+
+  useEffect(() => {
+    const round = lessonRef.current;
+    if (!round) return;
+    const endsAt = round.endsAt;
+    function tick() {
+      const current = lessonRef.current;
+      if (!current || ended.current) return;
+      const remaining = endsAt - Date.now();
+      setLeft((value) => (Math.ceil(value / 1000) === Math.ceil(remaining / 1000) ? value : remaining));
+      if (remaining <= 0) {
+        ended.current = true;
+        current.onTimeUp(pointsRef.current);
+      }
+    }
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [lesson?.endsAt]);
+
   function exit() {
     stopSpeak();
     onExit();
@@ -88,7 +143,9 @@ function PlaySession({
   function succeed() {
     if (locked.current) return;
     locked.current = true;
-    setStars((current) => [...current, wrongs === 0 ? 3 : 2]);
+    const earned = wrongs === 0 ? 3 : 2;
+    pointsRef.current += earned;
+    setStars((current) => [...current, earned]);
     setStatus("correct");
     setHint("");
   }
@@ -105,6 +162,7 @@ function PlaySession({
     if (locked.current) return;
     locked.current = true;
     const earned = slips === 0 ? 3 : slips <= 2 ? 2 : 1;
+    pointsRef.current += earned;
     setStars((current) => [...current, earned]);
     setStatus("correct");
     setHint("");
@@ -170,7 +228,10 @@ function PlaySession({
     if (index + 1 >= questions.length) {
       if (!saved.current) {
         saved.current = true;
-        recordSession(topic.id, stars.reduce((sum, value) => sum + value, 0));
+        const total = stars.reduce((sum, value) => sum + value, 0);
+        pointsRef.current = 0;
+        recordSession(topic.id, total);
+        lessonRef.current?.onTopicDone(total);
       }
       setFinished(true);
       return;
@@ -186,6 +247,11 @@ function PlaySession({
   }
 
   function askLeave() {
+    const round = lessonRef.current;
+    if (round) {
+      if (!ended.current) round.onLeave(pointsRef.current);
+      return;
+    }
     if (stars.length === 0 && status === "idle") exit();
     else setLeaving(true);
   }
@@ -194,7 +260,7 @@ function PlaySession({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (finished || leaving || !question) return;
+      if (paused || finished || leaving || !question) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (question.kind === "choice" && status !== "correct" && status !== "shown" && event.key >= "1" && event.key <= "9") {
         const number = Number(event.key);
@@ -225,8 +291,8 @@ function PlaySession({
       <div className="shell narrow">
         <main className="card result">
           <h1>{t.emptyTopic}</h1>
-          <button type="button" className="primary" onClick={exit}>
-            {t.back}
+          <button type="button" className="primary" onClick={lesson ? askLeave : exit}>
+            {lesson ? t.schoolEnd : t.back}
           </button>
         </main>
       </div>
@@ -274,17 +340,35 @@ function PlaySession({
           <p>{copy.text}</p>
           <p className="fine">{t.bestScore}</p>
           <div className="actions stack">
-            {next && (
-              <button type="button" className="primary" onClick={() => onNext(next.id)}>
-                {fill(t.nextTopic, { title: next.title })}
-              </button>
+            {lesson ? (
+              <>
+                <button type="button" className="primary" onClick={lesson.onNext}>
+                  {lesson.continueLabel}
+                </button>
+                {!lesson.single && (
+                  <button type="button" className="ghost" onClick={onReplay}>
+                    {t.playAgain}
+                  </button>
+                )}
+                <button type="button" className="ghost" onClick={askLeave}>
+                  {t.schoolEnd}
+                </button>
+              </>
+            ) : (
+              <>
+                {next && (
+                  <button type="button" className="primary" onClick={() => onNext(next.id)}>
+                    {fill(t.nextTopic, { title: next.title })}
+                  </button>
+                )}
+                <button type="button" className="ghost" onClick={onReplay}>
+                  {t.playAgain}
+                </button>
+                <button type="button" className="ghost" onClick={exit}>
+                  {t.board}
+                </button>
+              </>
             )}
-            <button type="button" className="ghost" onClick={onReplay}>
-              {t.playAgain}
-            </button>
-            <button type="button" className="ghost" onClick={exit}>
-              {t.board}
-            </button>
           </div>
         </main>
       </div>
@@ -298,8 +382,13 @@ function PlaySession({
     <div className="shell narrow play" data-grade={topic.grade}>
       <header className="playbar">
         <button type="button" className="ghost slim" onClick={askLeave}>
-          {t.board}
+          {lesson ? t.schoolEnd : t.board}
         </button>
+        {lesson && (
+          <p className={left <= 60_000 ? "stat timer-low" : "stat"} aria-label={fill(t.schoolTimeLeft, { time: clock(Math.max(0, left)) })}>
+            {clock(Math.max(0, left))}
+          </p>
+        )}
         <div className="play-title">
           <p className="kicker">{topic.emoji} {topic.title}</p>
           <p>{fill(t.questionOf, { current: index + 1, total: questions.length })}</p>
