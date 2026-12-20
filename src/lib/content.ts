@@ -15,6 +15,7 @@ let savedFocusesEn: Focuses = {};
 let savedKey: string | undefined;
 let version = 0;
 const listeners = new Set<() => void>();
+const PACK_KEY = "faros.pack.v1";
 
 function ensure() {
   if (topics && savedTopics) return;
@@ -113,14 +114,65 @@ function looksLikeContent(data: SavedContent | null | undefined): data is SavedC
   });
 }
 
+function asContent(data: SavedContent | null | undefined): SavedContent | null {
+  if (!looksLikeContent(data)) return null;
+  const content = { topics: data.topics, focuses: data.focuses ?? {}, focusesEn: data.focusesEn ?? {} };
+  if (validateContent(cleanContent(content)).length > 0) return null;
+  return content;
+}
+
+function readPack(): SavedContent | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    return asContent(JSON.parse(localStorage.getItem(PACK_KEY) ?? "null") as SavedContent);
+  } catch {
+    return null;
+  }
+}
+
+export function currentContent(): SavedContent {
+  ensure();
+  return { topics: getTopics(), focuses, focusesEn };
+}
+
+export function downloadPack() {
+  const blob = new Blob([JSON.stringify(currentContent(), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "smartfrog-games.json";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function importPack(file: File) {
+  let data: SavedContent;
+  try {
+    data = JSON.parse(await file.text()) as SavedContent;
+  } catch {
+    throw new Error("pack.bad");
+  }
+  const content = asContent(data);
+  if (!content) throw new Error("pack.bad");
+  try {
+    localStorage.setItem(PACK_KEY, JSON.stringify(content));
+  } catch {
+    /* private mode or full storage */
+  }
+  publishContent(content, true);
+}
+
 export async function loadContent() {
+  const packed = readPack();
+  if (packed) {
+    publishContent(packed, true);
+    return;
+  }
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}content.json`, { cache: "no-store" });
     if (!response.ok) return;
-    const data = (await response.json()) as SavedContent;
-    if (!looksLikeContent(data)) return;
-    const content = { topics: data.topics, focuses: data.focuses ?? {}, focusesEn: data.focusesEn ?? {} };
-    if (validateContent(cleanContent(content)).length > 0) return;
+    const content = asContent((await response.json()) as SavedContent);
+    if (!content) return;
     publishContent(content, true);
   } catch {
     /* keep the built-in curriculum */

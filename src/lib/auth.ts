@@ -168,6 +168,10 @@ export function hasAdmin(): boolean {
   return accounts.some((account) => account.role === "admin");
 }
 
+export function hasParent(): boolean {
+  return accounts.some((account) => account.role === "parent");
+}
+
 async function beginSession(account: Account, password: string) {
   sessionId = account.id;
   sessionToken = randomToken(32);
@@ -335,6 +339,26 @@ export async function setupAdmin(input: { username: string; password: string; na
   const id = await createAccount({ role: "admin", ...input });
   const account = accounts.find((item) => item.id === id);
   if (!account) throw new Error("auth.missing");
+  await beginSession(account, input.password);
+  return toPublic(account);
+}
+
+// First parent on a phone or tablet. Admin still creates parent accounts on the web desk.
+export async function setupParent(input: { username: string; password: string; name: string }): Promise<PublicAccount> {
+  if (hasParent()) throw new Error("auth.taken");
+  const username = input.username.trim();
+  const problem = usernameError(username) ?? passwordError(input.password);
+  if (problem) throw new Error(problem);
+  const account: Account = {
+    id: `acct-${crypto.randomUUID()}`,
+    role: "parent",
+    username,
+    name: input.name.trim() || username,
+    ...(await newSecret(input.password, "parent")),
+  };
+  if (hasParent()) throw new Error("auth.taken");
+  accounts = [...accounts, account];
+  emitAccounts();
   await beginSession(account, input.password);
   return toPublic(account);
 }

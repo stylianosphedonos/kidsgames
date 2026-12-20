@@ -19,7 +19,7 @@ export function StarsView({
 }: {
   onExit: () => void;
   onPlay: (id: string) => void;
-  onAdmin: () => void;
+  onAdmin?: () => void;
 }) {
   const profile = useProfile();
   const { locale, t } = useI18n();

@@ -577,6 +577,8 @@ button.stat { font: inherit; cursor: pointer; text-align: left; }
 
 .shell.admin { width: min(1180px, calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
 .admin-main { display: grid; gap: 14px; }
+.admin-stack { display: grid; gap: 14px; }
+.admin-stack ul { margin: 0; padding-left: 1.2rem; }
 .admin-layout { display: grid; gap: 16px; align-items: start; }
 .admin-list, .admin-editor { display: grid; gap: 12px; align-content: start; }
 .admin-filters, .admin-row, .pair-row, .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

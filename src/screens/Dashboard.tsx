@@ -15,24 +15,17 @@ import { HomeworkBox } from "../components/HomeworkBox";
 import { Brand } from "../components/Logo";
 import { PrivacyLink } from "../components/PrivacyLink";
 import { Stars } from "../components/Stars";
-import { ParentPanel } from "./Parent";
 
 export function Dashboard({
   onPlay,
   onParent,
-  onLogout,
   onAdmin,
   onStars,
-  onAddChild,
-  onSchool,
 }: {
   onPlay: (id: string, grade?: GradeId) => void;
   onParent: () => void;
-  onLogout: () => void;
-  onAdmin: () => void;
+  onAdmin?: () => void;
   onStars: () => void;
-  onAddChild: () => void;
-  onSchool: () => void;
 }) {
   const profile = useProfile();
   const session = useSession();
@@ -58,7 +51,7 @@ export function Dashboard({
   return (
     <div className="shell">
       <header className="topbar">
-        <Brand onRegister={onAdmin} onParents={canEdit ? undefined : onParent} />
+        <Brand onRegister={onAdmin} onParents={onParent} />
         <div className="stats">
           <button type="button" className="stat" onClick={onStars}>
             ★ {starWord(gradeStars(profile))}
@@ -73,7 +66,6 @@ export function Dashboard({
           {grade.title} · {greekDate()}
         </p>
         <h1>{profile.name ? fill(t.helloName, { name: profile.name }) : t.hello} <AvatarFace value={profile.avatar} /></h1>
-        {canEdit ? <ParentPanel onLogout={onLogout} onAddChild={onAddChild} /> : <p className="fine">{t.lockedChild}</p>}
         <section className="today">
           <div className="goal">
             <p className="label">{t.dailyGoal}</p>
@@ -141,9 +133,6 @@ export function Dashboard({
         </div>
         <p className="foot">{t.footer}</p>
         <PrivacyLink />
-        <button type="button" className="text-link" onClick={onSchool}>
-          {t.schoolTablet}
-        </button>
       </main>
     </div>
   );

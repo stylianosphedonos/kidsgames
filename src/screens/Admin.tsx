@@ -22,6 +22,7 @@ import { localizeTopic } from "../lib/localize";
 import { Accounts } from "./Accounts";
 import { Classes } from "./Classes";
 import { Finance } from "./Finance";
+import { PushApps } from "./Push";
 import {
   clearProfile,
   gradeStars,
@@ -120,7 +121,7 @@ function AdminDesk({
 }) {
   const profile = useProfile();
   const { locale, t } = useI18n();
-  const [tab, setTab] = useState<"topics" | "grades" | "child" | "classes" | "accounts" | "finance">("topics");
+  const [tab, setTab] = useState<"topics" | "grades" | "classes" | "accounts" | "finance" | "apps" | "child">("topics");
   const [topics, setTopics] = useState<Topic[]>(() => structuredClone(getTopics()));
   const [focuses, setFocuses] = useState(focusMaps);
   const [grade, setGrade] = useState<GradeId>(profile?.grade ?? "a");
@@ -272,10 +273,11 @@ function AdminDesk({
             [
               ["topics", t.topics],
               ["grades", t.grades],
-              ["child", t.child],
               ["classes", t.hwTab],
               ["accounts", t.accounts],
               ["finance", t.finance],
+              ["apps", t.appsTab],
+              ["child", t.child],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -424,8 +426,9 @@ function AdminDesk({
         {tab === "classes" && <Classes />}
         {tab === "accounts" && <Accounts />}
         {tab === "finance" && <Finance />}
+        {tab === "apps" && <PushApps />}
 
-        {tab !== "classes" && tab !== "accounts" && tab !== "finance" && <section className="panel danger-zone">
+        {tab !== "classes" && tab !== "accounts" && tab !== "finance" && tab !== "apps" && <section className="panel danger-zone">
           {!confirmReset ? (
             <button type="button" className="ghost danger" onClick={() => setConfirmReset(true)}>
               {t.restore}

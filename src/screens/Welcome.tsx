@@ -4,37 +4,60 @@ import { AVATARS } from "../data/grades";
 import { useGrades } from "../lib/content";
 import { useI18n } from "../lib/i18n";
 import { avatarLabel, gradeCopy } from "../lib/labels";
-import { useAccounts } from "../lib/auth";
+import { hasAdmin, useAccounts } from "../lib/auth";
 import { createProfile } from "../lib/progress";
+import { storeApp } from "../lib/surface";
 import { Brand, Logo } from "../components/Logo";
 import { PrivacyLink } from "../components/PrivacyLink";
 
 export function StartGate({
   onParent,
   onAdmin,
+  onSetupParent,
   onSchool,
 }: {
   onParent: () => void;
-  onAdmin: () => void;
-  onSchool: () => void;
+  onAdmin?: () => void;
+  onSetupParent?: () => void;
+  onSchool?: () => void;
 }) {
   const { t } = useI18n();
   const hasParent = useAccounts().some((account) => account.role === "parent");
+  const phone = storeApp();
   return (
     <div className="shell narrow">
       <header className="topbar">
-        <Brand onRegister={onAdmin} onParents={() => onParent()} />
+        <Brand onRegister={phone ? undefined : onAdmin} onParents={hasParent ? () => onParent() : undefined} />
       </header>
       <main className="panel gate">
         <p className="kicker">{t.parents}</p>
-        <h1>{t.needParentTitle}</h1>
-        <p className="lede">{hasParent ? t.needParentLede : t.needAdminLede}</p>
-        <button type="button" className="primary" onClick={() => (hasParent ? onParent() : onAdmin())}>
-          {hasParent ? t.signIn : t.openAdmin}
-        </button>
-        <button type="button" className="ghost" onClick={onSchool}>
-          {t.schoolTablet}
-        </button>
+        <h1>{hasParent ? t.needParentTitle : phone ? t.needParentSetupTitle : t.needParentTitle}</h1>
+        <p className="lede">{hasParent ? t.needParentLede : phone ? t.needParentSetupLede : t.needOfficeLede}</p>
+        {hasParent ? (
+          <button type="button" className="primary" onClick={() => onParent()}>
+            {t.signIn}
+          </button>
+        ) : phone && onSetupParent ? (
+          <button type="button" className="primary" onClick={onSetupParent}>
+            {t.setupThisDevice}
+          </button>
+        ) : (
+          onAdmin && !hasAdmin() && (
+            <button type="button" className="primary" onClick={onAdmin}>
+              {t.openAdmin}
+            </button>
+          )
+        )}
+        {!phone && onAdmin && (hasParent || hasAdmin()) && (
+          <button type="button" className="text-link" onClick={onAdmin}>
+            {t.officeAdmin}
+          </button>
+        )}
+        {onSchool && (
+          <button type="button" className="text-link" onClick={onSchool}>
+            {t.schoolTablet}
+          </button>
+        )}
         <PrivacyLink />
       </main>
     </div>
@@ -44,11 +67,9 @@ export function StartGate({
 export function Welcome({
   onAdmin,
   onCancel,
-  onSchool,
 }: {
-  onAdmin: () => void;
+  onAdmin?: () => void;
   onCancel?: () => void;
-  onSchool?: () => void;
 }) {
   const grades = useGrades();
   const { t } = useI18n();
@@ -59,7 +80,7 @@ export function Welcome({
   return (
     <div className="shell">
       <header className="topbar">
-        <Brand onRegister={onAdmin} />
+        <Brand onRegister={storeApp() ? undefined : onAdmin} />
         {onCancel && (
           <button type="button" className="ghost slim" onClick={onCancel}>
             {t.back}
@@ -134,11 +155,6 @@ export function Welcome({
           </button>
           <p className="fine">{t.changeGradeLater}</p>
           <PrivacyLink />
-          {onSchool && (
-            <button type="button" className="text-link" onClick={onSchool}>
-              {t.schoolTablet}
-            </button>
-          )}
         </form>
       </main>
     </div>

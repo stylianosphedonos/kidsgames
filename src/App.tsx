@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { getTopic } from "./data/curriculum";
 import type { GradeId } from "./data/types";
-import { kidLimit, logout, useSession } from "./lib/auth";
+import { hasParent, kidLimit, logout, useSession } from "./lib/auth";
 import { useContentVersion } from "./lib/content";
 import { fill, useI18n } from "./lib/i18n";
 import { gradeCopy } from "./lib/labels";
@@ -9,9 +9,11 @@ import type { LessonPlan } from "./lib/lessonCode";
 import { localizeTopic } from "./lib/localize";
 import { useChildren, useProfile } from "./lib/progress";
 import { schoolOn, useSchoolOn } from "./lib/school";
+import { storeApp } from "./lib/surface";
 import { Admin } from "./screens/Admin";
 import { Dashboard } from "./screens/Dashboard";
 import { Login } from "./screens/Login";
+import { ParentHome } from "./screens/Parent";
 import { Play, type LessonRound } from "./screens/Play";
 import { StarsView } from "./screens/Stars";
 import { Privacy } from "./screens/Privacy";
@@ -21,7 +23,7 @@ import { StartGate, Welcome } from "./screens/Welcome";
 type View =
   | { name: "home" }
   | { name: "play"; topicId: string; grade: GradeId; back: "home" | "admin" }
-  | { name: "parent"; register: boolean }
+  | { name: "parent"; setup: boolean }
   | { name: "stars" }
   | { name: "add-child" };
 
@@ -112,10 +114,11 @@ export default function App() {
   const children = useChildren();
   const session = useSession();
   const school = useSchoolOn();
+  const phone = storeApp();
   const { locale, t } = useI18n();
   useContentVersion();
   const [view, setView] = useState<View>({ name: "home" });
-  const [admin, setAdmin] = useState(() => window.location.hash === "#admin" && !schoolOn());
+  const [admin, setAdmin] = useState(() => !phone && window.location.hash === "#admin" && !schoolOn());
   const [privacy, setPrivacy] = useState(() => window.location.hash === "#privacy");
   const [enabling, setEnabling] = useState(false);
   const [phase, dispatch] = useReducer(reducePhase, { name: "idle" });
@@ -130,6 +133,7 @@ export default function App() {
   const following = followingId && lesson ? getTopic(followingId, lesson.grade) : undefined;
   const followingLocal = following ? localizeTopic(following, locale) : undefined;
   const single = !lesson || !followingLocal || followingId === lesson.ids[lesson.index];
+  const desk = !phone;
 
   useEffect(() => {
     if (!school) dispatch({ type: "reset" });
@@ -144,13 +148,19 @@ export default function App() {
         setPrivacy(false);
         return;
       }
-      setAdmin(hash === "#admin");
+      if (phone && hash === "#admin") {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        setAdmin(false);
+        setPrivacy(false);
+        return;
+      }
+      setAdmin(desk && hash === "#admin");
       setPrivacy(hash === "#privacy");
     };
     window.addEventListener("hashchange", sync);
     sync();
     return () => window.removeEventListener("hashchange", sync);
-  }, []);
+  }, [desk, phone]);
 
   useEffect(() => {
     if (privacy) document.title = t.privacyDoc;
@@ -158,6 +168,7 @@ export default function App() {
     else if (admin && session?.role !== "admin") document.title = t.docAdminLogin;
     else if (admin) document.title = t.docAdmin;
     else if (view.name === "parent" && session?.role !== "parent") document.title = t.docParentLogin;
+    else if (view.name === "parent") document.title = t.docParent;
     else document.title = profile ? fill(t.docGrade, { title: gradeCopy(profile.grade, t).title }) : t.docHome;
   }, [admin, enabling, privacy, profile, school, session, view.name, t]);
 
@@ -169,7 +180,7 @@ export default function App() {
   }
 
   function openAdmin() {
-    if (schoolOn()) return;
+    if (!desk || schoolOn()) return;
     if (window.location.hash !== "#admin") window.location.hash = "admin";
     setAdmin(true);
   }
@@ -243,7 +254,7 @@ export default function App() {
 
   if (enabling) return <EnableSchool onCancel={() => setEnabling(false)} />;
 
-  if (admin) {
+  if (admin && desk) {
     if (session?.role !== "admin") {
       return <Login role="admin" onCancel={closeAdmin} onSuccess={() => undefined} />;
     }
@@ -266,7 +277,7 @@ export default function App() {
   }
 
   if (view.name === "add-child" && session?.role === "parent" && children.length < kidLimit(session)) {
-    return <Welcome onAdmin={openAdmin} onCancel={() => setView({ name: "home" })} />;
+    return <Welcome onAdmin={desk ? openAdmin : undefined} onCancel={() => setView({ name: "parent", setup: false })} />;
   }
 
   if (view.name === "play" && topic) {
@@ -288,9 +299,23 @@ export default function App() {
     return (
       <Login
         role="parent"
-        register={false}
+        setup={view.setup || (phone && !hasParent())}
         onCancel={() => setView({ name: "home" })}
-        onSuccess={() => setView({ name: "home" })}
+        onSuccess={() => setView(profile ? { name: "parent", setup: false } : { name: "home" })}
+        onSchool={desk ? () => setEnabling(true) : undefined}
+      />
+    );
+  }
+
+  if (view.name === "parent" && session?.role === "parent" && profile) {
+    return (
+      <ParentHome
+        onBack={() => setView({ name: "home" })}
+        onLogout={() => {
+          logout();
+          setView({ name: "home" });
+        }}
+        onAddChild={() => setView({ name: "add-child" })}
         onSchool={() => setEnabling(true)}
       />
     );
@@ -300,31 +325,26 @@ export default function App() {
     if (session?.role !== "parent") {
       return (
         <StartGate
-          onParent={() => setView({ name: "parent", register: false })}
-          onAdmin={openAdmin}
+          onParent={() => setView({ name: "parent", setup: false })}
+          onAdmin={desk ? openAdmin : undefined}
+          onSetupParent={phone ? () => setView({ name: "parent", setup: true }) : undefined}
           onSchool={() => setEnabling(true)}
         />
       );
     }
-    return <Welcome onAdmin={openAdmin} onSchool={() => setEnabling(true)} />;
+    return <Welcome onAdmin={desk ? openAdmin : undefined} />;
   }
 
   if (view.name === "stars") {
-    return <StarsView onExit={() => setView({ name: "home" })} onPlay={openTopic} onAdmin={openAdmin} />;
+    return <StarsView onExit={() => setView({ name: "home" })} onPlay={openTopic} onAdmin={desk ? openAdmin : undefined} />;
   }
 
   return (
     <Dashboard
       onPlay={openTopic}
-      onParent={() => setView({ name: "parent", register: false })}
-      onLogout={() => {
-        logout();
-        setView({ name: "home" });
-      }}
-      onAdmin={openAdmin}
+      onParent={() => setView({ name: "parent", setup: false })}
+      onAdmin={desk ? openAdmin : undefined}
       onStars={() => setView({ name: "stars" })}
-      onAddChild={() => setView({ name: "add-child" })}
-      onSchool={() => setEnabling(true)}
     />
   );
 }

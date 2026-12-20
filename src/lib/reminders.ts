@@ -1,16 +1,14 @@
 import { useSyncExternalStore } from "react";
-import { Capacitor } from "@capacitor/core";
-import { LocalNotifications } from "@capacitor/local-notifications";
-import { financeState, paidOn, subscribeFinance, type FinanceState, type Invoice } from "./finance";
+import { financeState, paidOn, type FinanceState, type Invoice } from "./finance";
 import { isSealedBlob } from "./secret";
 import { openStore, sealStore, vaultUnlocked } from "./vault";
 import { todayKey } from "./format";
 import type { Message, Student } from "./homework";
-import { fill, t, type Copy, type Locale } from "./i18n";
+import { fill, type Copy, type Locale } from "./i18n";
 
-// Invoice notices and payment reminders to parents. Like homework, the app never
-// sends on its own: it works out what is due each day, and on a phone or tablet it
-// raises a local alert so the admin can send them with one tap each.
+// Invoice notices and payment reminders to parents. Like homework, the desk never
+// sends on its own: it works out what is due each day so admin can send them with
+// one tap each. The children’s phone apps do not carry these notices.
 
 export type Schedule = {
   on: boolean;
@@ -28,9 +26,6 @@ export type Due = { invoice: Invoice; kind: "invoice" | "reminder"; left: number
 type Store = { schedule: Schedule; links: Record<string, string>; notices: Record<string, Notice> };
 
 const KEY = "faros.reminders.v1";
-const ALERT_FIRST_ID = 7100;
-const ALERT_SLOTS = 20;
-const ALERT_HORIZON_DAYS = 90;
 
 export const DEFAULT_SCHEDULE: Schedule = { on: true, before: 3, every: 7, max: 3, alert: false, hour: 9 };
 const empty: Store = { schedule: DEFAULT_SCHEDULE, links: {}, notices: {} };
@@ -254,70 +249,13 @@ export function composeInvoiceMessage(
 }
 
 export function alertsSupported(): boolean {
-  return Capacitor.isNativePlatform();
+  return false;
 }
 
 export async function enableAlerts(): Promise<boolean> {
-  if (!alertsSupported()) return false;
-  const status = await LocalNotifications.checkPermissions();
-  if (status.display === "granted") return true;
-  const asked = await LocalNotifications.requestPermissions();
-  return asked.display === "granted";
-}
-
-// Days ahead on which at least one reminder falls due, with how many.
-function upcoming(state: FinanceState, reminders: Store, today: string): Map<string, number> {
-  const horizon = addDays(today, ALERT_HORIZON_DAYS);
-  const days = new Map<string, number>();
-  const pendingToday = dueList(state, reminders, today).filter((row) => row.kind === "reminder").length;
-  if (pendingToday > 0) days.set(today, pendingToday);
-  for (const invoice of state.invoices) {
-    const next = nextReminderOf(state, invoice, reminders);
-    if (!next || next <= today || next > horizon) continue;
-    days.set(next, (days.get(next) ?? 0) + 1);
-  }
-  return days;
-}
-
-async function scheduleAlerts() {
-  const ids = Array.from({ length: ALERT_SLOTS }, (_, index) => ({ id: ALERT_FIRST_ID + index }));
-  await LocalNotifications.cancel({ notifications: ids });
-  const { schedule } = store;
-  if (!schedule.on || !schedule.alert) return;
-  if ((await LocalNotifications.checkPermissions()).display !== "granted") return;
-  const now = new Date();
-  const copy = t();
-  const notifications = [...upcoming(financeState(), store, todayKey(now)).entries()]
-    .map(([day, count]) => {
-      const [year, month, date] = day.split("-").map(Number);
-      return { day, count, at: new Date(year, month - 1, date, schedule.hour) };
-    })
-    .filter((row) => row.at > now)
-    .sort((left, right) => left.at.getTime() - right.at.getTime())
-    .slice(0, ALERT_SLOTS)
-    .map((row, index) => ({
-      id: ALERT_FIRST_ID + index,
-      title: copy.remAlertTitle,
-      body: fill(row.count === 1 ? copy.remAlertOne : copy.remAlertMany, { count: row.count }),
-      schedule: { at: row.at, allowWhileIdle: true },
-    }));
-  if (notifications.length > 0) await LocalNotifications.schedule({ notifications });
-}
-
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-function queueAlerts() {
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    scheduleAlerts().catch(() => {
-      /* notifications are a convenience; the in-app list still shows what is due */
-    });
-  }, 500);
+  return false;
 }
 
 export function startReminderAlerts() {
-  if (!alertsSupported()) return;
-  subscribeFinance(queueAlerts);
-  subscribe(queueAlerts);
-  queueAlerts();
+  /* Phone apps no longer ask for notification permission. */
 }
