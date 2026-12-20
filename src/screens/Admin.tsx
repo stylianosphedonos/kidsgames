@@ -18,6 +18,7 @@ import { starWord, streakLabel } from "../lib/format";
 import { fill, useI18n, type Copy } from "../lib/i18n";
 import { isImageAvatar } from "../lib/avatar";
 import { avatarLabel, gradeCopy, subjectLabel } from "../lib/labels";
+import { localizeTopic } from "../lib/localize";
 import { Accounts } from "./Accounts";
 import { Finance } from "./Finance";
 import {
@@ -41,6 +42,12 @@ function kinds(copy: Copy): { id: Question["kind"]; label: string }[] {
     { id: "order", label: copy.kindOrder },
     { id: "input", label: copy.kindInput },
   ];
+}
+
+function EnglishHint({ text, source }: { text?: string; source?: string }) {
+  const { locale, t } = useI18n();
+  if (locale !== "en" || !text || text === source) return null;
+  return <span className="fine">{fill(t.inEnglish, { text })}</span>;
 }
 
 function focusMap(): Record<GradeId, string> {
@@ -83,7 +90,7 @@ function AdminDesk({
   onPreview: (topic: Topic) => void;
 }) {
   const profile = useProfile();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [tab, setTab] = useState<"topics" | "grades" | "child" | "accounts" | "finance">("topics");
   const [topics, setTopics] = useState<Topic[]>(() => structuredClone(getTopics()));
   const [focuses, setFocuses] = useState(focusMap);
@@ -325,7 +332,7 @@ function AdminDesk({
                   >
                     <span className="topic-emoji" aria-hidden="true">{topic.emoji}</span>
                     <span className="topic-copy">
-                      <span className="topic-title">{topic.title}</span>
+                      <span className="topic-title">{localizeTopic(topic, locale).title}</span>
                       <span className="topic-skill">{fill(t.questionsCount, { count: topic.questions.length })}</span>
                     </span>
                   </button>
@@ -363,6 +370,7 @@ function AdminDesk({
                   value={focuses[item.id]}
                   onChange={(event) => setFocuses((current) => ({ ...current, [item.id]: event.target.value }))}
                 />
+                <EnglishHint text={gradeCopy(item.id, t).focus} source={focuses[item.id]} />
               </label>
             ))}
           </section>
@@ -413,8 +421,9 @@ function TopicEditor({
   onDelete: () => void;
   onPreview: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const english = locale === "en" ? localizeTopic(topic, "en") : undefined;
 
   function setQuestion(index: number, question: Question) {
     onChange((current) => ({
@@ -435,6 +444,7 @@ function TopicEditor({
 
   return (
     <section className="panel admin-editor">
+      {english && <p className="fine">{t.contentNote}</p>}
       <div className="admin-row">
         <label className="field emoji-field">
           <span className="label">{t.emoji}</span>
@@ -453,6 +463,7 @@ function TopicEditor({
             value={topic.title}
             onChange={(event) => onChange((current) => ({ ...current, title: event.target.value }))}
           />
+          <EnglishHint text={english?.title} source={topic.title} />
         </label>
       </div>
       <label className="field">
@@ -462,6 +473,7 @@ function TopicEditor({
           value={topic.skill}
           onChange={(event) => onChange((current) => ({ ...current, skill: event.target.value }))}
         />
+        <EnglishHint text={english?.skill} source={topic.skill} />
       </label>
       <label className="field">
         <span className="label">{t.lessonBefore}</span>
@@ -470,6 +482,7 @@ function TopicEditor({
           value={topic.lesson}
           onChange={(event) => onChange((current) => ({ ...current, lesson: event.target.value }))}
         />
+        <EnglishHint text={english?.lesson} source={topic.lesson} />
       </label>
       <div className="admin-row">
         <label className="field grow">
@@ -521,6 +534,7 @@ function TopicEditor({
           key={`${topic.id}-${index}`}
           index={index}
           question={question}
+          english={english?.questions[index]}
           total={topic.questions.length}
           onChange={(next) => setQuestion(index, next)}
           onMove={(direction) => moveQuestion(index, direction)}
@@ -562,6 +576,7 @@ function TopicEditor({
 function QuestionEditor({
   index,
   question,
+  english,
   total,
   onChange,
   onMove,
@@ -569,6 +584,7 @@ function QuestionEditor({
 }: {
   index: number;
   question: Question;
+  english?: Question;
   total: number;
   onChange: (question: Question) => void;
   onMove: (direction: -1 | 1) => void;
@@ -609,11 +625,16 @@ function QuestionEditor({
             value={question.passage ?? ""}
             onChange={(event) => onChange({ ...question, passage: event.target.value || undefined })}
           />
+          <EnglishHint
+            text={english && "passage" in english ? english.passage : undefined}
+            source={question.passage}
+          />
         </label>
       )}
       <label className="field">
         <span className="label">{t.prompt}</span>
         <textarea className="text-area" value={question.prompt} onChange={(event) => onChange({ ...question, prompt: event.target.value })} />
+        <EnglishHint text={english?.prompt} source={question.prompt} />
       </label>
       {question.kind === "choice" && (
         <ChoiceFields group={`choice-${index}`} question={question} onChange={onChange} />
@@ -648,6 +669,7 @@ function QuestionEditor({
       <label className="field">
         <span className="label">{t.why}</span>
         <textarea className="text-area" value={question.why} onChange={(event) => onChange({ ...question, why: event.target.value })} />
+        <EnglishHint text={english?.why} source={question.why} />
       </label>
     </article>
   );
