@@ -183,9 +183,9 @@ export default function App() {
     setAdmin(false);
   }
 
-  function openTopic(id: string) {
-    if (!profile) return;
-    setView({ name: "play", topicId: id, grade: profile.grade, back: "home" });
+  function openTopic(id: string, grade = profile?.grade) {
+    if (!grade) return;
+    setView({ name: "play", topicId: id, grade, back: "home" });
   }
 
   function beginLesson(plan: LessonPlan) {

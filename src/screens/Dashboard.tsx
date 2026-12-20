@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SubjectId } from "../data/types";
+import type { GradeId, SubjectId } from "../data/types";
 import { SUBJECTS } from "../data/grades";
 import { dailyTopic, suggestedTopic, topicsFor } from "../data/curriculum";
 import { useSession } from "../lib/auth";
@@ -11,6 +11,7 @@ import { gradeStars, streakCount, useProfile } from "../lib/progress";
 import { greekDate, meterStars, starWord, streakLabel, todayKey } from "../lib/format";
 import { maxStars } from "../lib/questions";
 import { AvatarFace } from "../components/AvatarFace";
+import { HomeworkBox } from "../components/HomeworkBox";
 import { Brand } from "../components/Logo";
 import { PrivacyLink } from "../components/PrivacyLink";
 import { Stars } from "../components/Stars";
@@ -25,7 +26,7 @@ export function Dashboard({
   onAddChild,
   onSchool,
 }: {
-  onPlay: (id: string) => void;
+  onPlay: (id: string, grade?: GradeId) => void;
   onParent: () => void;
   onLogout: () => void;
   onAdmin: () => void;
@@ -100,6 +101,7 @@ export function Dashboard({
             </button>
           )}
         </section>
+        <HomeworkBox profile={profile} canEdit={canEdit} onPlay={onPlay} />
         <div className="tabs" role="tablist" aria-label={t.subjects}>
           {available.map((item) => (
             <button
