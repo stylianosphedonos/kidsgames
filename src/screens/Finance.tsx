@@ -32,12 +32,27 @@ import {
   type Totals,
 } from "../lib/finance";
 import { todayKey } from "../lib/format";
+import { channelLabel, contactOf, sendMessage, shareMessage, useClasses, type SendResult, type Student as Contact } from "../lib/homework";
 import { explain, fill, useI18n, type Copy } from "../lib/i18n";
 import { useAllChildren } from "../lib/progress";
+import {
+  alertsSupported,
+  composeInvoiceMessage,
+  contactFor,
+  dueList,
+  enableAlerts,
+  linkContact,
+  markSent,
+  nextReminderOf,
+  saveSchedule,
+  useReminders,
+  type Due,
+  type Schedule,
+} from "../lib/reminders";
 import { shrinkImage } from "../lib/avatar";
 import { FinanceDoc, type Brand, type DocContent } from "./FinanceDoc";
 
-type View = "overview" | "statement" | "invoices" | "payments" | "settings";
+type View = "overview" | "statement" | "invoices" | "payments" | "notices" | "settings";
 type DocRef = { kind: "invoice" | "receipt"; id: string };
 type Student = { id: string; name: string; parent: string; active: boolean };
 type ChildStatus = InvoiceStatus | "none";
@@ -77,6 +92,8 @@ export function Finance() {
   const [error, setError] = useState("");
   const [doc, setDoc] = useState<DocRef | null>(null);
   const closeDoc = useCallback(() => setDoc(null), []);
+  const reminders = useReminders();
+  const dueCount = dueList(state, reminders, today).length;
   const period: Period = { year, month };
 
   const tag = locale === "el" ? "el-CY" : "en-GB";
@@ -173,6 +190,7 @@ export function Finance() {
     ["statement", t.finStatement],
     ["invoices", t.finInvoices],
     ["payments", t.finPayments],
+    ["notices", dueCount > 0 ? `${t.remTab} · ${dueCount}` : t.remTab],
     ["settings", t.finSettings],
   ];
 
@@ -199,7 +217,7 @@ export function Finance() {
             </button>
           ))}
         </div>
-        {view !== "settings" && (
+        {view !== "settings" && view !== "notices" && (
           <div className="admin-filters">
             <label className="field">
               <span className="label">{t.finYear}</span>
@@ -279,6 +297,7 @@ export function Finance() {
           onDoc={setDoc}
         />
       )}
+      {view === "notices" && <Notices students={students} fmt={fmt} studentName={studentName} run={run} onDoc={setDoc} />}
       {view === "settings" && <Settings run={run} fmt={fmt} monthOf={monthOf} />}
       {docView}
     </div>
@@ -829,7 +848,7 @@ function Invoices({
                 amount: cents,
               });
               setDescription("");
-              return fill(t.finInvoiceReady, { number: invoice.number });
+              return `${fill(t.finInvoiceReady, { number: invoice.number })} ${t.remInvoiceHint}`;
             });
           }}
         >
@@ -894,7 +913,7 @@ function Invoices({
                 students.filter((row) => row.active),
                 { period: bulkMonth, due: dueFor(bulkMonth), description: fill(t.finTuitionFor, { month: monthOf(bulkMonth) }), amount: cents },
               );
-              return fill(t.finBulkDone, { count });
+              return count > 0 ? `${fill(t.finBulkDone, { count })} ${t.remInvoiceHint}` : fill(t.finBulkDone, { count });
             });
           }}
         >
@@ -1136,6 +1155,281 @@ function Payments({
         )}
       </section>
     </>
+  );
+}
+
+function ContactCell({ childId, contact, contacts, run }: { childId: string; contact?: Contact; contacts: Contact[]; run: (action: () => string) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="rem-contact">
+      <span className="fine">
+        {contact ? `${channelLabel(contact.channel, t)}${contact.channel === "share" ? "" : ` · ${contactOf(contact) || t.hwNoContact}`}` : t.remNoContact}
+      </span>
+      {contacts.length > 0 && (
+        <select
+          className="text-input"
+          aria-label={t.remContact}
+          value={contact?.id ?? ""}
+          onChange={(event) => run(() => (linkContact(childId, event.target.value), ""))}
+        >
+          <option value="">{t.remPickContact}</option>
+          {contacts.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.name}
+              {row.parent ? ` · ${row.parent}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function Notices({
+  students,
+  fmt,
+  studentName,
+  run,
+  onDoc,
+}: {
+  students: Student[];
+  fmt: (value: number) => string;
+  studentName: (id: string) => string;
+  run: (action: () => string) => void;
+  onDoc: (doc: DocRef) => void;
+}) {
+  const state = useFinance();
+  const reminders = useReminders();
+  const contacts = useClasses().students;
+  const { t, locale } = useI18n();
+  const today = todayKey();
+  const [preview, setPreview] = useState("");
+  const due = dueList(state, reminders, today);
+  const upcoming = state.invoices
+    .map((invoice) => ({ invoice, next: nextReminderOf(state, invoice, reminders) }))
+    .filter((row) => row.next > today)
+    .sort((left, right) => left.next.localeCompare(right.next));
+  const childName = (invoice: Invoice) => students.find((row) => row.id === invoice.childId)?.name || invoice.childName;
+  const contactFor_ = (invoice: Invoice) => contactFor(invoice.childId, childName(invoice), contacts, reminders.links);
+  const messageFor = (row: Due) => composeInvoiceMessage(row, contactFor_(row.invoice), childName(row.invoice), t, locale, state, fmt);
+  const shown = due.find((row) => row.invoice.id === preview);
+
+  function send(row: Due, share: boolean) {
+    const contact = contactFor_(row.invoice);
+    const message = messageFor(row);
+    const deliver = async (): Promise<string> => {
+      const result: SendResult = share || !contact ? await shareMessage(message) : await sendMessage(contact, message);
+      if (result === "cancelled") return "";
+      if (result === "missing") return fill(t.hwMissing, { channel: channelLabel(contact!.channel, t) });
+      markSent(row.invoice.id, row.kind);
+      if (result === "copied") return t.hwCopied;
+      if (result === "shared") return t.hwShared;
+      return contact?.channel === "viber" ? t.hwViberCopied : t.hwOpened;
+    };
+    deliver()
+      .then((text) => run(() => text))
+      .catch((reason: unknown) => run(() => { throw reason; }));
+  }
+
+  return (
+    <>
+      <section className="panel">
+        <h2>{t.remToday}</h2>
+        <p className="fine">{t.remNote}</p>
+        {due.length === 0 ? (
+          <p className="fine">{t.remNothing}</p>
+        ) : (
+          <div className="fin-scroll">
+            <table className="fin-table">
+              <thead>
+                <tr>
+                  <th>{t.finChild}</th>
+                  <th>{t.finStatus}</th>
+                  <th className="num">{t.remLeft}</th>
+                  <th>{t.remContact}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {due.map((row) => {
+                  const contact = contactFor_(row.invoice);
+                  return (
+                    <tr key={row.invoice.id}>
+                      <td>
+                        <strong>{studentName(row.invoice.childId)}</strong>
+                        <div className="fine">
+                          <DocLink label={row.invoice.number} onOpen={() => onDoc({ kind: "invoice", id: row.invoice.id })} /> · {row.invoice.description}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="fin-status" data-status={row.overdue ? "overdue" : "partial"}>
+                          {row.kind === "invoice" ? t.remKindNew : fill(t.remKindReminder, { count: row.count })}
+                        </span>
+                        <div className="fine">{row.overdue ? t.finIsOverdue : `${t.finDue}: ${row.invoice.due}`}</div>
+                      </td>
+                      <td className="num">{fmt(row.left)}</td>
+                      <td>
+                        <ContactCell childId={row.invoice.childId} contact={contact} contacts={contacts} run={run} />
+                      </td>
+                      <td>
+                        <div className="actions">
+                          <button type="button" className="primary slim" onClick={() => send(row, false)}>{t.remSend}</button>
+                          {contact && contact.channel !== "share" && (
+                            <button type="button" className="ghost slim" onClick={() => send(row, true)}>{t.remShare}</button>
+                          )}
+                          <button type="button" className="ghost slim" onClick={() => setPreview(preview === row.invoice.id ? "" : row.invoice.id)}>
+                            {t.hwPreview}
+                          </button>
+                          <button type="button" className="ghost slim" onClick={() => run(() => (markSent(row.invoice.id, row.kind), t.remMarked))}>
+                            {t.remMarkSent}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {shown && <pre className="hw-preview">{messageFor(shown).body}</pre>}
+      </section>
+
+      <ScheduleForm run={run} />
+
+      <section className="panel">
+        <h2>{t.remUpcoming}</h2>
+        {upcoming.length === 0 ? (
+          <p className="fine">{t.remNoUpcoming}</p>
+        ) : (
+          <div className="fin-scroll">
+            <table className="fin-table">
+              <thead>
+                <tr>
+                  <th>{t.remNext}</th>
+                  <th>{t.finChild}</th>
+                  <th>{t.finRef}</th>
+                  <th className="num">{t.remLeft}</th>
+                  <th>{t.finDue}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {upcoming.map(({ invoice, next }) => (
+                  <tr key={invoice.id}>
+                    <td>{next}</td>
+                    <td>{studentName(invoice.childId)}</td>
+                    <td><DocLink label={invoice.number} onOpen={() => onDoc({ kind: "invoice", id: invoice.id })} /></td>
+                    <td className="num">{fmt(invoice.amount - paidOn(state, invoice))}</td>
+                    <td>{invoice.due}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function ScheduleForm({ run }: { run: (action: () => string) => void }) {
+  const { schedule } = useReminders();
+  const { t } = useI18n();
+  const [draft, setDraft] = useState<Schedule>(schedule);
+  const patch = (next: Partial<Schedule>) => setDraft((current) => ({ ...current, ...next }));
+  const number = (value: string) => (value.trim() === "" ? 0 : Number(value));
+
+  async function save(): Promise<string> {
+    const allowed = draft.alert && !schedule.alert ? await enableAlerts() : draft.alert;
+    saveSchedule({ ...draft, alert: allowed });
+    if (draft.alert && !allowed) {
+      patch({ alert: false });
+      throw new Error("rem.denied");
+    }
+    return t.finSettingsSaved;
+  }
+
+  return (
+    <section className="panel">
+      <h2>{t.remSchedule}</h2>
+      <p className="fine">{t.remScheduleNote}</p>
+      <form
+        className="gate"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save()
+            .then((text) => run(() => text))
+            .catch((reason: unknown) => run(() => { throw reason; }));
+        }}
+      >
+        <label className="hw-check">
+          <input type="checkbox" checked={draft.on} onChange={(event) => patch({ on: event.target.checked })} />
+          {t.remOn}
+        </label>
+        <div className="admin-row">
+          <label className="field grow">
+            <span className="label">{t.remBefore}</span>
+            <input
+              className="text-input"
+              type="number"
+              min={0}
+              max={30}
+              disabled={!draft.on}
+              value={draft.before}
+              onChange={(event) => patch({ before: number(event.target.value) })}
+            />
+          </label>
+          <label className="field grow">
+            <span className="label">{t.remEvery}</span>
+            <input
+              className="text-input"
+              type="number"
+              min={0}
+              max={60}
+              disabled={!draft.on}
+              value={draft.every}
+              onChange={(event) => patch({ every: number(event.target.value) })}
+            />
+          </label>
+          <label className="field grow">
+            <span className="label">{t.remMax}</span>
+            <input
+              className="text-input"
+              type="number"
+              min={1}
+              max={10}
+              disabled={!draft.on}
+              value={draft.max}
+              onChange={(event) => patch({ max: number(event.target.value) })}
+            />
+          </label>
+        </div>
+        {alertsSupported() ? (
+          <div className="admin-row">
+            <label className="hw-check grow">
+              <input type="checkbox" checked={draft.alert} disabled={!draft.on} onChange={(event) => patch({ alert: event.target.checked })} />
+              {t.remAlert}
+            </label>
+            <label className="field">
+              <span className="label">{t.remHour}</span>
+              <select
+                className="text-input"
+                disabled={!draft.on || !draft.alert}
+                value={draft.hour}
+                onChange={(event) => patch({ hour: Number(event.target.value) })}
+              >
+                {Array.from({ length: 16 }, (_, index) => index + 6).map((hour) => (
+                  <option key={hour} value={hour}>{`${String(hour).padStart(2, "0")}:00`}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : (
+          <p className="fine">{t.remAlertWeb}</p>
+        )}
+        <button className="primary" type="submit">{t.finSaveSettings}</button>
+      </form>
+    </section>
   );
 }
 

@@ -222,8 +222,18 @@ function serial(prefix: string, date: string, count: number): string {
   return `${prefix}-${date.slice(0, 4)}-${String(count).padStart(4, "0")}`;
 }
 
+export type FinanceState = Store;
+
 export function useFinance(): Store {
   return useSyncExternalStore(subscribe, () => store, () => empty);
+}
+
+export function financeState(): Store {
+  return store;
+}
+
+export function subscribeFinance(listener: () => void): () => void {
+  return subscribe(listener);
 }
 
 export function parseAmount(value: string): number | null {
