@@ -6,17 +6,21 @@ import { PrivacyLink } from "../components/PrivacyLink";
 
 export function Login({
   role,
+  register = false,
   onCancel,
   onSuccess,
+  onSchool,
 }: {
   role: Role;
+  register?: boolean;
   onCancel: () => void;
   onSuccess: () => void;
+  onSchool?: () => void;
 }) {
   if (role === "admin" && !hasAdmin()) {
     return <SetupAdmin onCancel={onCancel} onSuccess={onSuccess} />;
   }
-  return <SignIn role={role} onCancel={onCancel} onSuccess={onSuccess} />;
+  return <SignIn role={role} register={register} onCancel={onCancel} onSuccess={onSuccess} onSchool={onSchool} />;
 }
 
 function grownUpQuestion(): [number, number] {
@@ -112,12 +116,16 @@ function SetupAdmin({ onCancel, onSuccess }: { onCancel: () => void; onSuccess: 
 
 function SignIn({
   role,
+  register,
   onCancel,
   onSuccess,
+  onSchool,
 }: {
   role: Role;
+  register: boolean;
   onCancel: () => void;
   onSuccess: () => void;
+  onSchool?: () => void;
 }) {
   const { t } = useI18n();
   const [username, setUsername] = useState("");
@@ -126,7 +134,7 @@ function SignIn({
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [joining, setJoining] = useState(false);
+  const [joining, setJoining] = useState(role === "parent" && register);
   const registering = role === "parent" && joining;
   const title = role === "admin" ? t.adminLogin : registering ? t.parentRegister : t.parentLogin;
 
@@ -211,6 +219,11 @@ function SignIn({
             }}
           >
             {registering ? t.signInInstead : t.registerInstead}
+          </button>
+        )}
+        {onSchool && (
+          <button type="button" className="text-link" onClick={onSchool}>
+            {t.schoolTablet}
           </button>
         )}
         <PrivacyLink />

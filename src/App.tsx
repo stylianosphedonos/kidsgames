@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { getTopic } from "./data/curriculum";
 import type { GradeId } from "./data/types";
-import { kidLimit, logout, useSession } from "./lib/auth";
+import { kidLimit, logout, useAccounts, useSession } from "./lib/auth";
 import { useContentVersion } from "./lib/content";
 import { fill, useI18n } from "./lib/i18n";
 import { gradeCopy } from "./lib/labels";
@@ -21,7 +21,7 @@ import { StartGate, Welcome } from "./screens/Welcome";
 type View =
   | { name: "home" }
   | { name: "play"; topicId: string; grade: GradeId; back: "home" | "admin" }
-  | { name: "parent" }
+  | { name: "parent"; register: boolean }
   | { name: "stars" }
   | { name: "add-child" };
 
@@ -111,6 +111,7 @@ export default function App() {
   const profile = useProfile();
   const children = useChildren();
   const session = useSession();
+  const hasParent = useAccounts().some((account) => account.role === "parent");
   const school = useSchoolOn();
   const { locale, t } = useI18n();
   useContentVersion();
@@ -118,6 +119,7 @@ export default function App() {
   const [admin, setAdmin] = useState(() => window.location.hash === "#admin" && !schoolOn());
   const [privacy, setPrivacy] = useState(() => window.location.hash === "#privacy");
   const [enabling, setEnabling] = useState(false);
+  const [pickedGate, setPickedGate] = useState(false);
   const [phase, dispatch] = useReducer(reducePhase, { name: "idle" });
   const lesson = lessonOf(phase);
   const summary = phase.name === "summary" ? phase.sitting : null;
@@ -288,15 +290,34 @@ export default function App() {
     return (
       <Login
         role="parent"
+        register={view.register}
         onCancel={() => setView({ name: "home" })}
         onSuccess={() => setView({ name: "home" })}
+        onSchool={() => setEnabling(true)}
       />
     );
   }
 
   if (!profile) {
     if (session?.role !== "parent") {
-      return <StartGate onParent={() => setView({ name: "parent" })} onAdmin={openAdmin} onSchool={() => setEnabling(true)} />;
+      if (!hasParent && !pickedGate) {
+        return (
+          <Login
+            role="parent"
+            register
+            onCancel={() => setPickedGate(true)}
+            onSuccess={() => setView({ name: "home" })}
+            onSchool={() => setEnabling(true)}
+          />
+        );
+      }
+      return (
+        <StartGate
+          onParent={(register) => setView({ name: "parent", register })}
+          onAdmin={openAdmin}
+          onSchool={() => setEnabling(true)}
+        />
+      );
     }
     return <Welcome onAdmin={openAdmin} onSchool={() => setEnabling(true)} />;
   }
@@ -308,7 +329,7 @@ export default function App() {
   return (
     <Dashboard
       onPlay={openTopic}
-      onParent={() => setView({ name: "parent" })}
+      onParent={() => setView({ name: "parent", register: false })}
       onLogout={() => {
         logout();
         setView({ name: "home" });

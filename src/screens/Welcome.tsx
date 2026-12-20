@@ -4,6 +4,7 @@ import { AVATARS } from "../data/grades";
 import { useGrades } from "../lib/content";
 import { useI18n } from "../lib/i18n";
 import { avatarLabel, gradeCopy } from "../lib/labels";
+import { useAccounts } from "../lib/auth";
 import { createProfile } from "../lib/progress";
 import { Brand, Logo } from "../components/Logo";
 import { PrivacyLink } from "../components/PrivacyLink";
@@ -13,22 +14,26 @@ export function StartGate({
   onAdmin,
   onSchool,
 }: {
-  onParent: () => void;
+  onParent: (register: boolean) => void;
   onAdmin: () => void;
   onSchool: () => void;
 }) {
   const { t } = useI18n();
+  const hasParent = useAccounts().some((account) => account.role === "parent");
   return (
     <div className="shell narrow">
       <header className="topbar">
-        <Brand onRegister={onAdmin} onParents={onParent} />
+        <Brand onRegister={onAdmin} onParents={() => onParent(false)} />
       </header>
       <main className="panel gate">
         <p className="kicker">{t.parents}</p>
         <h1>{t.needParentTitle}</h1>
         <p className="lede">{t.needParentLede}</p>
-        <button type="button" className="primary" onClick={onParent}>
-          {t.parents}
+        <button type="button" className="primary" onClick={() => onParent(!hasParent)}>
+          {hasParent ? t.signIn : t.createAccount}
+        </button>
+        <button type="button" className="text-link" onClick={() => onParent(hasParent)}>
+          {hasParent ? t.registerInstead : t.signInInstead}
         </button>
         <button type="button" className="ghost" onClick={onSchool}>
           {t.schoolTablet}
