@@ -118,7 +118,7 @@ export default function App() {
   const { locale, t } = useI18n();
   useContentVersion();
   const [view, setView] = useState<View>({ name: "home" });
-  const [admin, setAdmin] = useState(() => !phone && window.location.hash === "#admin" && !schoolOn());
+  const [admin, setAdmin] = useState(() => !phone && !schoolOn() && window.location.hash !== "#privacy");
   const [privacy, setPrivacy] = useState(() => window.location.hash === "#privacy");
   const [enabling, setEnabling] = useState(false);
   const [phase, dispatch] = useReducer(reducePhase, { name: "idle" });
@@ -154,7 +154,8 @@ export default function App() {
         setPrivacy(false);
         return;
       }
-      setAdmin(desk && hash === "#admin");
+      if (hash === "#admin") setAdmin(desk);
+      if (phone) setAdmin(false);
       setPrivacy(hash === "#privacy");
     };
     window.addEventListener("hashchange", sync);
@@ -256,14 +257,20 @@ export default function App() {
 
   if (admin && desk) {
     if (session?.role !== "admin") {
-      return <Login role="admin" onCancel={closeAdmin} onSuccess={() => undefined} />;
+      return (
+        <Login
+          role="admin"
+          onCancel={closeAdmin}
+          onSuccess={() => undefined}
+          onSchool={() => setEnabling(true)}
+        />
+      );
     }
     return (
       <Admin
         onClose={closeAdmin}
         onLogout={() => {
           logout();
-          closeAdmin();
         }}
         onPreview={(item) => {
           if (window.location.hash === "#admin") {
