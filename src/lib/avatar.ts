@@ -3,7 +3,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const EDGE = 256;
 
 export function isImageAvatar(value: string): boolean {
-  return value.startsWith("data:image/");
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value) && value.length <= 200_000;
 }
 
 export function imageAvatar(file: File): Promise<string> {

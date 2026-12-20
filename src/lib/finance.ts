@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
-import { isAdminSession } from "./auth";
 import { todayKey } from "./format";
 import type { Copy } from "./i18n";
+import { isSealedBlob } from "./secret";
+import { openStore, sealStore, vaultUnlocked } from "./vault";
 
 // School fees ledger. Amounts are whole cents so totals never drift.
 
@@ -169,11 +170,9 @@ function asPayment(value: unknown): Payment | null {
   };
 }
 
-function readStore(): Store {
-  if (typeof localStorage === "undefined") return empty;
+function parseStore(data: unknown): Store {
+  if (!isRecord(data)) return empty;
   try {
-    const data = JSON.parse(localStorage.getItem(KEY) ?? "null") as unknown;
-    if (!isRecord(data)) return empty;
     const invoices = Array.isArray(data.invoices) ? data.invoices.map(asInvoice).filter((row) => row !== null) : [];
     const payments = Array.isArray(data.payments) ? data.payments.map(asPayment).filter((row) => row !== null) : [];
     return {
@@ -192,16 +191,19 @@ function readStore(): Store {
   }
 }
 
-let store = readStore();
+let store = empty;
 const listeners = new Set<() => void>();
+
+async function persist() {
+  if (!vaultUnlocked()) throw new Error("auth.admin");
+  localStorage.setItem(KEY, await sealStore(store));
+}
 
 function emit(next: Store) {
   store = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(store));
-  } catch {
+  void persist().catch(() => {
     /* private mode or full storage */
-  }
+  });
   listeners.forEach((listener) => listener());
 }
 
@@ -211,7 +213,33 @@ function subscribe(listener: () => void) {
 }
 
 function guard() {
-  if (!isAdminSession()) throw new Error("auth.admin");
+  if (!vaultUnlocked()) throw new Error("auth.admin");
+}
+
+export async function unlockFinance() {
+  if (typeof localStorage === "undefined" || !vaultUnlocked()) {
+    store = empty;
+    listeners.forEach((listener) => listener());
+    return;
+  }
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) {
+      store = empty;
+    } else {
+      const data = JSON.parse(raw) as unknown;
+      store = isSealedBlob(data) ? parseStore(await openStore(raw)) : parseStore(data);
+      if (!isSealedBlob(data)) await persist();
+    }
+  } catch {
+    store = empty;
+  }
+  listeners.forEach((listener) => listener());
+}
+
+export function lockFinance() {
+  store = empty;
+  listeners.forEach((listener) => listener());
 }
 
 function newId(prefix: string): string {
@@ -470,7 +498,8 @@ export function balanceOf(state: Store, childId: string): number {
 }
 
 function csvCell(value: string | number): string {
-  const raw = String(value);
+  let raw = String(value);
+  if (/^[=+\-@]/.test(raw)) raw = `'${raw}`;
   return /[",\n;]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
 }
 

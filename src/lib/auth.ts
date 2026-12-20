@@ -1,5 +1,18 @@
 import { useSyncExternalStore } from "react";
+import { lockAdminStores, unlockAdminStores } from "./adminStores";
 import { canon } from "./format";
+import { readGuard, waitMs, writeGuard } from "./guard";
+import { hashSecret, macOk, randomToken, sameText, signText } from "./secret";
+import {
+  createVault,
+  dropVaultWrap,
+  lockVault,
+  restoreVault,
+  rewrapVault,
+  unlockVault,
+  vaultExists,
+  wrapVaultFor,
+} from "./vault";
 
 export type Role = "parent" | "admin";
 
@@ -17,23 +30,29 @@ type Account = PublicAccount & {
   iterations?: number;
 };
 
-type Lock = { fails: number; until: number };
+type SessionRecord = {
+  token: string;
+  accountId: string;
+  exp: number;
+  mac: string;
+};
 
 const ACCOUNTS_KEY = "faros.accounts.v1";
-const SESSION_KEY = "faros.session.v1";
-const LOCK_KEY = "faros.lock.v1";
+const SESSION_KEY = "faros.session.v2";
 const DUMMY_SALT = "ZmFyb3MtZ3Vlc3Qtc2FsdA==";
 const ITERATIONS = 120_000;
 const ADMIN_ITERATIONS = 600_000;
 const FREE_TRIES = 5;
-const MAX_LOCK_MS = 15 * 60_000;
-export const ADMIN_PASSWORD_MIN = 10;
+const SESSION_MS = 12 * 60 * 60_000;
+export const PASSWORD_MIN = 10;
+export const ADMIN_PASSWORD_MIN = PASSWORD_MIN;
 export const DEFAULT_KIDS = 2;
 export const MAX_KIDS = 10;
 
 let accounts = readAccounts();
 let publicAccounts: PublicAccount[] = accounts.map(toPublic);
-let sessionId = readSession();
+let sessionId: string | null = null;
+let sessionToken: string | null = null;
 const accountListeners = new Set<() => void>();
 const sessionListeners = new Set<() => void>();
 const emptyAccounts: PublicAccount[] = [];
@@ -51,29 +70,22 @@ function readAccounts(): Account[] {
   }
 }
 
-function readSession(): string | null {
+function sessionPayload(record: Omit<SessionRecord, "mac">): string {
+  return `${record.token}|${record.accountId}|${record.exp}`;
+}
+
+function readSessionRecord(): SessionRecord | null {
   try {
-    return sessionStorage.getItem(SESSION_KEY);
+    const data = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null") as Partial<SessionRecord> | null;
+    if (!data || typeof data.token !== "string" || typeof data.accountId !== "string" || typeof data.mac !== "string") return null;
+    return {
+      token: data.token,
+      accountId: data.accountId,
+      exp: Number(data.exp) || 0,
+      mac: data.mac,
+    };
   } catch {
     return null;
-  }
-}
-
-function readLock(): Lock {
-  try {
-    const data = JSON.parse(localStorage.getItem(LOCK_KEY) ?? "null") as Partial<Lock> | null;
-    return { fails: Number(data?.fails) || 0, until: Number(data?.until) || 0 };
-  } catch {
-    return { fails: 0, until: 0 };
-  }
-}
-
-function writeLock(lock: Lock) {
-  try {
-    if (lock.fails === 0) localStorage.removeItem(LOCK_KEY);
-    else localStorage.setItem(LOCK_KEY, JSON.stringify(lock));
-  } catch {
-    /* private mode */
   }
 }
 
@@ -87,10 +99,15 @@ function emitAccounts() {
   accountListeners.forEach((listener) => listener());
 }
 
-function emitSession() {
+async function emitSession() {
   try {
-    if (sessionId) sessionStorage.setItem(SESSION_KEY, sessionId);
-    else sessionStorage.removeItem(SESSION_KEY);
+    if (sessionId && sessionToken) {
+      const record = { token: sessionToken, accountId: sessionId, exp: Date.now() + SESSION_MS };
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...record, mac: await signText(sessionPayload(record)) }));
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem("faros.session.v1");
+    }
   } catch {
     /* private mode */
   }
@@ -101,34 +118,10 @@ function toPublic(account: Account): PublicAccount {
   return { id: account.id, role: account.role, username: account.username, name: account.name, maxKids: account.maxKids };
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return btoa(text);
-}
-
-function base64ToBytes(value: string): ArrayBuffer {
-  const binary = atob(value);
-  const buffer = new ArrayBuffer(binary.length);
-  const bytes = new Uint8Array(buffer);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return buffer;
-}
-
-async function hashPassword(password: string, salt: string, iterations = ITERATIONS): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: base64ToBytes(salt), iterations, hash: "SHA-256" },
-    key,
-    256,
-  );
-  return bytesToBase64(new Uint8Array(bits));
-}
-
 async function newSecret(password: string, role: Role): Promise<Pick<Account, "salt" | "hash" | "iterations">> {
-  const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
-  const iterations = role === "admin" ? ADMIN_ITERATIONS : undefined;
-  return { salt, hash: await hashPassword(password, salt, iterations), iterations };
+  const salt = randomToken(16);
+  const iterations = role === "admin" ? ADMIN_ITERATIONS : ITERATIONS;
+  return { salt, hash: await hashSecret(password, salt, iterations), iterations };
 }
 
 function usernameError(username: string): string | null {
@@ -138,10 +131,13 @@ function usernameError(username: string): string | null {
   return null;
 }
 
-function passwordError(password: string, role: Role): string | null {
-  if (role === "admin" && password.length < ADMIN_PASSWORD_MIN) return "auth.adminPassword";
-  if (password.length < 6) return "auth.password";
+function passwordError(password: string): string | null {
+  if (password.length < PASSWORD_MIN) return "auth.password";
   return null;
+}
+
+async function hashesMatch(left: string, right: string): Promise<boolean> {
+  return sameText(left, right);
 }
 
 export function useAccounts(): PublicAccount[] {
@@ -172,30 +168,91 @@ export function hasAdmin(): boolean {
   return accounts.some((account) => account.role === "admin");
 }
 
-export async function authenticate(username: string, password: string): Promise<PublicAccount> {
-  const lock = readLock();
-  if (lock.until > Date.now()) throw new Error("auth.locked");
+async function beginSession(account: Account, password: string) {
+  sessionId = account.id;
+  sessionToken = randomToken(32);
+  if (account.role === "admin") {
+    if (!vaultExists()) await createVault(account.id, password);
+    else {
+      try {
+        await unlockVault(account.id, password);
+      } catch {
+        throw new Error("auth.login");
+      }
+    }
+    await unlockAdminStores();
+  } else {
+    lockVault();
+    lockAdminStores();
+  }
+  await emitSession();
+}
+
+export async function restoreAuth() {
+  const record = readSessionRecord();
+  sessionStorage.removeItem("faros.session.v1");
+  if (!record || record.exp < Date.now()) {
+    sessionId = null;
+    sessionToken = null;
+    lockVault();
+    lockAdminStores();
+    await emitSession();
+    return;
+  }
+  if (!(await macOk(sessionPayload(record), record.mac))) {
+    sessionId = null;
+    sessionToken = null;
+    lockVault();
+    lockAdminStores();
+    await emitSession();
+    return;
+  }
+  const account = accounts.find((item) => item.id === record.accountId);
+  if (!account) {
+    sessionId = null;
+    sessionToken = null;
+    lockVault();
+    lockAdminStores();
+    await emitSession();
+    return;
+  }
+  sessionId = account.id;
+  sessionToken = record.token;
+  if (account.role === "admin") {
+    const restored = await restoreVault();
+    if (restored) await unlockAdminStores();
+    else {
+      sessionId = null;
+      sessionToken = null;
+      lockAdminStores();
+      await emitSession();
+    }
+  }
+  sessionListeners.forEach((listener) => listener());
+}
+
+export async function login(username: string, password: string): Promise<PublicAccount> {
+  const lock = await readGuard();
+  if (lock.loginUntil > Date.now()) throw new Error("auth.locked");
   const account = accounts.find((item) => canon(item.username) === canon(username));
-  const hash = await hashPassword(password, account?.salt ?? DUMMY_SALT, account?.iterations);
-  if (!account || hash !== account.hash) {
-    const fails = lock.fails + 1;
-    const wait = fails >= FREE_TRIES ? Math.min(MAX_LOCK_MS, 30_000 * 2 ** (fails - FREE_TRIES)) : 0;
-    writeLock({ fails, until: wait ? Date.now() + wait : 0 });
+  const hash = await hashSecret(password, account?.salt ?? DUMMY_SALT, account?.iterations ?? ITERATIONS);
+  if (!account || !(await hashesMatch(hash, account.hash))) {
+    const fails = lock.loginFails + 1;
+    const wait = waitMs(fails, FREE_TRIES);
+    await writeGuard({ loginFails: fails, loginUntil: wait ? Date.now() + wait : 0 });
     throw new Error(wait ? "auth.locked" : "auth.login");
   }
-  writeLock({ fails: 0, until: 0 });
+  await writeGuard({ loginFails: 0, loginUntil: 0 });
+  await beginSession(account, password);
   return toPublic(account);
 }
 
-export function startSession(id: string) {
-  if (!accounts.some((account) => account.id === id)) return;
-  sessionId = id;
-  emitSession();
-}
-
-export function logout() {
+export async function logout() {
   sessionId = null;
-  emitSession();
+  sessionToken = null;
+  lockVault();
+  lockAdminStores();
+  await emitSession();
 }
 
 export function signedInParentId(): string | null {
@@ -252,42 +309,64 @@ export async function createAccount(input: {
   password: string;
   name: string;
 }): Promise<string> {
-  if (input.role === "admin" && hasAdmin() && !signedInAdmin()) throw new Error("auth.admin");
+  const firstAdmin = input.role === "admin" && !hasAdmin();
+  if (!firstAdmin && !signedInAdmin()) throw new Error("auth.admin");
   const username = input.username.trim();
-  const problem = usernameError(username) ?? passwordError(input.password, input.role);
+  const problem = usernameError(username) ?? passwordError(input.password);
   if (problem) throw new Error(problem);
   const account: Account = {
-    id: `acct-${Date.now().toString(36)}`,
+    id: `acct-${crypto.randomUUID()}`,
     role: input.role,
     username,
     name: input.name.trim() || username,
     ...(await newSecret(input.password, input.role)),
   };
+  if (!firstAdmin && !signedInAdmin()) throw new Error("auth.admin");
   if (input.role === "admin" && hasAdmin() && !signedInAdmin()) throw new Error("auth.admin");
   accounts = [...accounts, account];
   emitAccounts();
+  if (firstAdmin) await createVault(account.id, input.password);
+  else if (input.role === "admin") await wrapVaultFor(account.id, input.password);
   return account.id;
 }
 
-export async function changePassword(id: string, current: string, next: string) {
+export async function setupAdmin(input: { username: string; password: string; name: string }): Promise<PublicAccount> {
+  if (hasAdmin()) throw new Error("auth.admin");
+  const id = await createAccount({ role: "admin", ...input });
   const account = accounts.find((item) => item.id === id);
   if (!account) throw new Error("auth.missing");
-  const hash = await hashPassword(current, account.salt, account.iterations);
-  if (hash !== account.hash) throw new Error("auth.current");
-  await setPassword(id, next);
+  await beginSession(account, input.password);
+  return toPublic(account);
+}
+
+export async function changePassword(id: string, current: string, next: string) {
+  if (sessionId !== id) throw new Error("auth.admin");
+  const account = accounts.find((item) => item.id === id);
+  if (!account) throw new Error("auth.missing");
+  const hash = await hashSecret(current, account.salt, account.iterations ?? ITERATIONS);
+  if (!(await hashesMatch(hash, account.hash))) throw new Error("auth.current");
+  const problem = passwordError(next);
+  if (problem) throw new Error(problem);
+  const secret = await newSecret(next, account.role);
+  accounts = accounts.map((item) => (item.id === id ? { ...item, ...secret } : item));
+  emitAccounts();
+  if (account.role === "admin") await rewrapVault(id, next);
 }
 
 export async function setPassword(id: string, password: string) {
+  if (!signedInAdmin()) throw new Error("auth.admin");
   const target = accounts.find((account) => account.id === id);
   if (!target) throw new Error("auth.missing");
-  const problem = passwordError(password, target.role);
+  const problem = passwordError(password);
   if (problem) throw new Error(problem);
   const secret = await newSecret(password, target.role);
   accounts = accounts.map((account) => (account.id === id ? { ...account, ...secret } : account));
   emitAccounts();
+  if (target.role === "admin") await rewrapVault(id, password);
 }
 
 export function deleteAccount(id: string) {
+  if (!signedInAdmin()) throw new Error("auth.admin");
   const target = accounts.find((account) => account.id === id);
   if (!target) return;
   if (target.id === sessionId) throw new Error("auth.self");
@@ -296,5 +375,6 @@ export function deleteAccount(id: string) {
     throw new Error("auth.last");
   }
   accounts = accounts.filter((account) => account.id !== id);
+  if (target.role === "admin") dropVaultWrap(id);
   emitAccounts();
 }

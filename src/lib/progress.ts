@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { GradeId } from "../data/types";
+import { isImageAvatar } from "./avatar";
 import { knownParentIds, parentKidLimit, signedInParentId, subscribeAuth } from "./auth";
 import { englishTopics } from "../data/english";
 import { getTopics } from "./content";
@@ -50,7 +51,7 @@ function asProfile(value: unknown): Profile | null {
     id: typeof value.id === "string" && value.id ? value.id : newId(),
     ownerId: typeof value.ownerId === "string" ? value.ownerId : "",
     name: typeof value.name === "string" ? value.name : "",
-    avatar: value.avatar,
+    avatar: isImageAvatar(value.avatar) || !value.avatar.startsWith("data:") ? value.avatar : "",
     grade: value.grade,
     hints: value.hints === true,
     topics: value.topics as Profile["topics"],

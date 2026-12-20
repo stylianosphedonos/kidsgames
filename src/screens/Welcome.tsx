@@ -14,7 +14,7 @@ export function StartGate({
   onAdmin,
   onSchool,
 }: {
-  onParent: (register: boolean) => void;
+  onParent: () => void;
   onAdmin: () => void;
   onSchool: () => void;
 }) {
@@ -23,17 +23,14 @@ export function StartGate({
   return (
     <div className="shell narrow">
       <header className="topbar">
-        <Brand onRegister={onAdmin} onParents={() => onParent(false)} />
+        <Brand onRegister={onAdmin} onParents={() => onParent()} />
       </header>
       <main className="panel gate">
         <p className="kicker">{t.parents}</p>
         <h1>{t.needParentTitle}</h1>
-        <p className="lede">{t.needParentLede}</p>
-        <button type="button" className="primary" onClick={() => onParent(!hasParent)}>
-          {hasParent ? t.signIn : t.createAccount}
-        </button>
-        <button type="button" className="text-link" onClick={() => onParent(hasParent)}>
-          {hasParent ? t.registerInstead : t.signInInstead}
+        <p className="lede">{hasParent ? t.needParentLede : t.needAdminLede}</p>
+        <button type="button" className="primary" onClick={() => (hasParent ? onParent() : onAdmin())}>
+          {hasParent ? t.signIn : t.openAdmin}
         </button>
         <button type="button" className="ghost" onClick={onSchool}>
           {t.schoolTablet}

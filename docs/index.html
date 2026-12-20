@@ -15,32 +15,40 @@
 </head>
 <body>
   <h1>smartfrog — Πολιτική απορρήτου</h1>
-  <p>Τελευταία ενημέρωση: 13 Δεκεμβρίου 2026</p>
+  <p>Τελευταία ενημέρωση: 20 Δεκεμβρίου 2026</p>
   <p>Αυτή η σελίδα αφορά την εφαρμογή <strong>smartfrog</strong> (πακέτο <strong>cy.faros.kids</strong>) για το δημοτικό, Α΄–ΣΤ΄. Ισχύει για την εφαρμογή στο τηλέφωνο και για το ίδιο πρόγραμμα όταν ανοίγει στον browser αυτής της συσκευής.</p>
 
   <h2>Τι αποθηκεύεται</h2>
   <p>Όλα μένουν σε αυτή τη συσκευή. Δεν υπάρχει λογαριασμός σε διακομιστή και δεν στέλνουμε αυτά τα στοιχεία πουθενά.</p>
   <ul>
-    <li>Παιδί: όνομα, φιγούρα, τάξη και αν οι βοήθειες είναι ανοιχτές.</li>
+    <li>Παιδί: όνομα, φιγούρα ή φωτογραφία που διάλεξε ο γονέας, τάξη και αν οι βοήθειες είναι ανοιχτές.</li>
     <li>Πρόοδος: πόντοι ανά ενότητα και οι μέρες που έπαιξε.</li>
+    <li>Εργασίες: κωδικοί μαθημάτων που έβαλε το παιδί ή ο γονέας.</li>
     <li>Ρυθμίσεις: γλώσσα (ελληνικά ή αγγλικά) και όψη.</li>
-    <li>Λογαριασμοί γονέα και διαχείρισης: όνομα, όνομα χρήστη και ο κωδικός μόνο ως αλατισμένος κατακερματισμός PBKDF2 με SHA-256. Ο κωδικός δεν κρατιέται ως κείμενο. Κρατιέται και ένας μετρητής αποτυχημένων προσπαθειών, ώστε η είσοδος να κλειδώνει για λίγο.</li>
+    <li>Λογαριασμοί γονέα και διαχείρισης: όνομα, όνομα χρήστη και ο κωδικός μόνο ως αλατισμένος κατακερματισμός PBKDF2 με SHA-256. Ο κωδικός δεν κρατιέται ως κείμενο. Η σύνδεση κρατά ένα τυχαίο διακριτικό συνεδρίας, όχι τον κωδικό.</li>
+    <li>Κλείδωμα εισόδου: μετρητής αποτυχημένων προσπαθειών για σύνδεση, κωδικό δασκάλου και ερωτήσεις για μεγάλους.</li>
+    <li>Σχολική τάξη: ο κωδικός του δασκάλου μόνο ως αλατισμένος κατακερματισμός.</li>
+    <li>Τάξεις και εργασίες διαχείρισης: ονόματα παιδιών, ονόματα γονέων, email, τηλέφωνα, σημειώσεις και συνημμένα PDF ή εικόνες. Αυτά τα κρυπτογραφεί η εφαρμογή και ανοίγουν μόνο όταν είναι συνδεδεμένη η διαχείριση.</li>
+    <li>Δίδακτρα: τιμολόγια, πληρωμές, στοιχεία σχολείου, ΑΦΜ και τραπεζικά στοιχεία που γράφει η διαχείριση. Και αυτά μένουν κρυπτογραφημένα στη συσκευή και ανοίγουν με τη σύνδεση διαχείρισης.</li>
   </ul>
 
   <h2>Δεδομένα συσκευής</h2>
-  <p>Δεν διαβάζουμε τοποθεσία, επαφές, φωτογραφίες, κάμερα ή μικρόφωνο. Δεν μαζεύουμε αναγνωριστικό διαφήμισης ούτε άλλο αναγνωριστικό συσκευής για να το στείλουμε έξω.</p>
+  <p>Δεν διαβάζουμε τοποθεσία, επαφές, κάμερα ή μικρόφωνο. Δεν μαζεύουμε αναγνωριστικό διαφήμισης ούτε άλλο αναγνωριστικό συσκευής για να το στείλουμε έξω.</p>
+  <p>Ο γονέας μπορεί να διαλέξει φωτογραφία για τη φιγούρα του παιδιού από τον επιλογέα αρχείων της συσκευής. Η διαχείριση μπορεί να διαλέξει λογότυπο ή συνημμένο εργασίας. Η εφαρμογή δεν ανοίγει μόνη της τη συλλογή φωτογραφιών.</p>
   <p>Η ανάγνωση κειμένου χρησιμοποιεί τη φωνή της συσκευής. Ο ήχος δεν ηχογραφείται και δεν φεύγει από τη συσκευή.</p>
+  <p>Σε τηλέφωνο ή tablet, η διαχείριση μπορεί να επιτρέψει τοπικές ειδοποιήσεις για υπενθυμίσεις διδάκτρων. Οι ειδοποιήσεις μένουν στη συσκευή. Η εφαρμογή δεν στέλνει μόνη της μήνυμα· ανοίγει Viber, email, SMS ή το φύλλο κοινής χρήσης όταν το πατήσει ο διαχειριστής.</p>
   <p>Η εφαρμογή δηλώνει την άδεια Internet επειδή τρέχει μέσα σε WebView. Δεν στέλνει προσωπικά δεδομένα ή δεδομένα συσκευής σε εμάς ή σε άλλον. Τα μαθήματα είναι μέσα στην εφαρμογή.</p>
 
   <h2>Πώς τα χρησιμοποιούμε</h2>
-  <p>Μόνο για να δουλεύει η εφαρμογή: να ανοίγει τη σωστή τάξη, να θυμάται την πρόοδο, να κρατά κλειστές τις σελίδες γονέα και διαχείρισης, και να θυμάται τη γλώσσα και την όψη.</p>
+  <p>Μόνο για να δουλεύει η εφαρμογή: να ανοίγει τη σωστή τάξη, να θυμάται την πρόοδο, να κρατά κλειστές τις σελίδες γονέα και διαχείρισης, να θυμάται τη γλώσσα και την όψη, και να βοηθά τη διαχείριση να κρατά τάξεις, εργασίες και δίδακτρα σε αυτή τη συσκευή.</p>
 
   <h2>Με ποιους τα μοιραζόμαστε</h2>
   <p>Δεν πουλάμε δεδομένα. Δεν τα μοιραζόμαστε με διαφημιστές, με εταιρείες αναλυτικών ή με άλλους. Δεν υπάρχουν διαφημίσεις, αναλυτικά εργαλεία ή παρακολούθηση.</p>
-  <p>Αν στη συσκευή είναι ανοιχτό το αντίγραφο ασφαλείας του Android, το σύστημα μπορεί να συμπεριλάβει τα τοπικά δεδομένα της εφαρμογής στο αντίγραφο του δικού σας λογαριασμού Google. Αυτό το ελέγχετε εσείς από τις ρυθμίσεις της συσκευής. Εμείς δεν παίρνουμε αντίγραφο.</p>
+  <p>Αν ο διαχειριστής στείλει εργασία ή υπενθύμιση, το μήνυμα φεύγει από την εφαρμογή που διάλεξε, όπως Viber, email ή SMS. Αυτό το κάνει ο ίδιος, όχι αυτόματα η εφαρμογή.</p>
+  <p>Το αντίγραφο ασφαλείας του Android είναι κλειστό για αυτή την εφαρμογή. Εμείς δεν παίρνουμε αντίγραφο.</p>
 
   <h2>Παιδιά</h2>
-  <p>Η εφαρμογή απευθύνεται σε παιδιά του δημοτικού. Δεν ζητάμε από παιδί να στείλει προσωπικά στοιχεία εκτός συσκευής. Το όνομα του παιδιού, αν γραφτεί, μένει στη συσκευή.</p>
+  <p>Η εφαρμογή απευθύνεται σε παιδιά του δημοτικού. Δεν ζητάμε από παιδί να στείλει προσωπικά στοιχεία εκτός συσκευής. Το όνομα του παιδιού, αν γραφτεί, μένει στη συσκευή. Λογαριασμούς γονέα και διαχείρισης φτιάχνει μεγάλος.</p>
 
   <h2>Πόσο μένουν και πώς σβήνονται</h2>
   <p>Μένουν μέχρι να τα σβήσετε. Λογαριασμός σβήνεται μέσα από τη Διαχείριση. Η πρόοδος καθαρίζεται από τη σελίδα γονέα. Όλα φεύγουν αν απεγκαταστήσετε το smartfrog ή αν καθαρίσετε τα δεδομένα της εφαρμογής από τις ρυθμίσεις της συσκευής. Δεν υπάρχει αντίγραφο σε διακομιστή για να ζητήσετε χωριστή διαγραφή.</p>
@@ -49,32 +57,40 @@
   <p>Για απορίες σχετικά με το απόρρητο: <a href="mailto:support@3nitylab.com">support@3nitylab.com</a></p>
 
   <h1>Privacy policy</h1>
-  <p>Last updated: 13 December 2026</p>
+  <p>Last updated: 20 December 2026</p>
   <p>This page is about the <strong>smartfrog</strong> app (package <strong>cy.faros.kids</strong>) for primary school, years 1–6. It covers the phone app and the same program when it is opened in the browser on that device.</p>
 
   <h2>What is stored</h2>
   <p>Everything stays on that device. There is no server account, and we do not send this information anywhere.</p>
   <ul>
-    <li>Child: name, avatar, grade, and whether hints are on.</li>
+    <li>Child: name, avatar or a photo the parent chose, grade, and whether hints are on.</li>
     <li>Progress: points per topic and the days the child played.</li>
+    <li>Homework: lesson codes the child or parent entered.</li>
     <li>Settings: language (Greek or English) and theme.</li>
-    <li>Parent and admin accounts: name, username, and the password only as a salted PBKDF2 hash using SHA-256. The password is not kept as text. A count of failed sign-in tries is also kept, so sign-in can lock for a short time.</li>
+    <li>Parent and admin accounts: name, username, and the password only as a salted PBKDF2 hash using SHA-256. The password is not kept as text. Sign-in keeps a random session token, not the password.</li>
+    <li>Sign-in lock: a count of failed tries for sign-in, the teacher code, and the grown-up questions.</li>
+    <li>School class: the teacher code only as a salted hash.</li>
+    <li>Admin classes and homework: child names, parent names, emails, phone numbers, notes, and PDF or image attachments. The app encrypts these, and they open only while admin is signed in.</li>
+    <li>Fees: invoices, payments, school details, tax id, and bank details entered by admin. These also stay encrypted on the device and open with the admin sign-in.</li>
   </ul>
 
   <h2>Device data</h2>
-  <p>We do not read location, contacts, photos, the camera, or the microphone. We do not collect an advertising ID or any other device identifier in order to send it off the device.</p>
+  <p>We do not read location, contacts, the camera, or the microphone. We do not collect an advertising ID or any other device identifier in order to send it off the device.</p>
+  <p>A parent can choose a photo for the child’s avatar from the device file picker. Admin can choose a logo or a homework attachment. The app does not open the photo library on its own.</p>
   <p>Read-aloud uses the device’s own voice. Audio is not recorded and does not leave the device.</p>
+  <p>On a phone or tablet, admin can allow local notifications for fee reminders. The notifications stay on the device. The app does not send a message by itself: it opens Viber, email, SMS, or the share sheet when admin taps send.</p>
   <p>The app declares the Internet permission because it runs in a WebView. It does not send personal data or device data to us or to anyone else. The lessons are stored inside the app.</p>
 
   <h2>How we use it</h2>
-  <p>Only to run the app: open the right grade, remember progress, keep the parent and admin pages locked, and remember the language and theme.</p>
+  <p>Only to run the app: open the right grade, remember progress, keep the parent and admin pages locked, remember the language and theme, and help admin keep classes, homework, and fees on that device.</p>
 
   <h2>Who we share it with</h2>
   <p>We do not sell data. We do not share it with advertisers, analytics companies, or anyone else. There are no ads, analytics, or trackers.</p>
-  <p>If Android backup is turned on, the system may include the app’s local data in the backup of your own Google Account. You control that in the device settings. We do not receive a copy.</p>
+  <p>If admin sends homework or a reminder, the message leaves through the app admin chose, such as Viber, email, or SMS. Admin does that; the app does not send it on its own.</p>
+  <p>Android backup is turned off for this app. We do not receive a copy.</p>
 
   <h2>Children</h2>
-  <p>The app is made for primary-school children. We do not ask a child to send personal information off the device. A child’s name, if one is entered, stays on the device.</p>
+  <p>The app is made for primary-school children. We do not ask a child to send personal information off the device. A child’s name, if one is entered, stays on the device. A grown-up creates parent and admin accounts.</p>
 
   <h2>How long it stays, and how to delete it</h2>
   <p>It stays until you delete it. An account is deleted from Admin. Progress is cleared from the parent page. Everything is removed if you uninstall smartfrog or clear the app’s storage in the device settings. There is no server copy to delete separately.</p>

@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 import { Capacitor } from "@capacitor/core";
 import { getTopic } from "../data/curriculum";
 import type { GradeId } from "../data/types";
-import { isAdminSession } from "./auth";
+import { isSealedBlob } from "./secret";
+import { openStore, sealStore, vaultUnlocked } from "./vault";
 import { fill, type Copy, type Locale } from "./i18n";
 import { encodeLesson, formatCode, LESSON_MINUTES } from "./lessonCode";
 import { localizeTopic } from "./localize";
@@ -90,11 +91,29 @@ function asStudent(value: unknown): Student | null {
   };
 }
 
+const ATTACH_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+
 function asAttachment(value: unknown): Attachment | undefined {
   if (!isRecord(value)) return undefined;
   const data = text(value.data, ATTACHMENT_LIMIT * 2);
-  if (!data.startsWith("data:")) return undefined;
-  return { name: text(value.name, 120) || "file", type: text(value.type, 100), data };
+  const type = text(value.type, 100);
+  if (!allowedDataUrl(data, type)) return undefined;
+  return { name: text(value.name, 120) || "file", type, data };
+}
+
+function allowedDataUrl(data: string, type: string): boolean {
+  if (!ATTACH_TYPES.has(type)) return false;
+  return data.startsWith(`data:${type};base64,`) || (type === "image/jpeg" && data.startsWith("data:image/jpg;base64,"));
+}
+
+function magicOk(bytes: Uint8Array, type: string): boolean {
+  if (type === "application/pdf") return bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+  if (type === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (type === "image/png") return bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  if (type === "image/webp") {
+    return bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  }
+  return false;
 }
 
 function asRecipients(value: unknown): Record<string, Recipient> {
@@ -124,29 +143,31 @@ function asHomework(value: unknown): Homework | null {
   };
 }
 
-function readStore(): Store {
-  if (typeof localStorage === "undefined") return empty;
+function parseStore(data: unknown): Store {
+  if (!isRecord(data) || isSealedBlob(data)) return empty;
+  const list = <T>(rows: unknown, read: (row: unknown) => T | null) =>
+    Array.isArray(rows) ? rows.map(read).filter((row): row is T => row !== null) : [];
+  return { rooms: list(data.rooms, asRoom), students: list(data.students, asStudent), homework: list(data.homework, asHomework) };
+}
+
+let store = empty;
+const listeners = new Set<() => void>();
+
+async function persist(next: Store) {
+  if (!vaultUnlocked()) throw new Error("auth.admin");
   try {
-    const data = JSON.parse(localStorage.getItem(KEY) ?? "null") as unknown;
-    if (!isRecord(data)) return empty;
-    const list = <T>(rows: unknown, read: (row: unknown) => T | null) =>
-      Array.isArray(rows) ? rows.map(read).filter((row): row is T => row !== null) : [];
-    return { rooms: list(data.rooms, asRoom), students: list(data.students, asStudent), homework: list(data.homework, asHomework) };
-  } catch {
-    return empty;
+    localStorage.setItem(KEY, await sealStore(next));
+  } catch (reason) {
+    if (reason instanceof Error && reason.message === "auth.admin") throw reason;
+    throw new Error("hw.full");
   }
 }
 
-let store = readStore();
-const listeners = new Set<() => void>();
-
 function emit(next: Store) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    throw new Error("hw.full");
-  }
   store = next;
+  void persist(next).catch(() => {
+    /* the caller already checked the vault; a later save can retry */
+  });
   listeners.forEach((listener) => listener());
 }
 
@@ -156,7 +177,32 @@ function subscribe(listener: () => void) {
 }
 
 function guard() {
-  if (!isAdminSession()) throw new Error("auth.admin");
+  if (!vaultUnlocked()) throw new Error("auth.admin");
+}
+
+export async function unlockClasses() {
+  if (typeof localStorage === "undefined" || !vaultUnlocked()) {
+    store = empty;
+    listeners.forEach((listener) => listener());
+    return;
+  }
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) store = empty;
+    else {
+      const data = JSON.parse(raw) as unknown;
+      store = isSealedBlob(data) ? parseStore(await openStore(raw)) : parseStore(data);
+      if (!isSealedBlob(data)) await persist(store);
+    }
+  } catch {
+    store = empty;
+  }
+  listeners.forEach((listener) => listener());
+}
+
+export function lockClasses() {
+  store = empty;
+  listeners.forEach((listener) => listener());
 }
 
 function newId(prefix: string): string {
@@ -252,7 +298,9 @@ export function addHomework(input: HomeworkInput): Homework {
   const ids = input.studentIds.filter((id) => store.students.some((row) => row.id === id && row.roomId === input.roomId));
   if (ids.length === 0) throw new Error("hw.recipients");
   if (input.topicIds.length > 0 && !homeworkCode(input.grade, input.topicIds)) throw new Error("hw.games");
-  if (input.attachment && input.attachment.data.length > ATTACHMENT_LIMIT * 1.4) throw new Error("hw.file");
+  if (input.attachment && (!allowedDataUrl(input.attachment.data, input.attachment.type) || input.attachment.data.length > ATTACHMENT_LIMIT * 1.4)) {
+    throw new Error("hw.file");
+  }
   const homework: Homework = {
     id: newId("hw"),
     roomId: input.roomId,
@@ -287,12 +335,14 @@ export function setDelivery(homeworkId: string, studentId: string, status: Deliv
 }
 
 export function readAttachment(file: File): Promise<Attachment> {
-  if (file.size > ATTACHMENT_LIMIT) return Promise.reject(new Error("hw.file"));
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve({ name: file.name.slice(0, 120), type: file.type || "application/octet-stream", data: String(reader.result) });
-    reader.onerror = () => reject(new Error("hw.file"));
-    reader.readAsDataURL(file);
+  const type = file.type === "image/jpg" ? "image/jpeg" : file.type;
+  if (file.size > ATTACHMENT_LIMIT || !ATTACH_TYPES.has(type)) return Promise.reject(new Error("hw.file"));
+  return file.arrayBuffer().then((buffer) => {
+    const bytes = new Uint8Array(buffer);
+    if (!magicOk(bytes, type)) throw new Error("hw.file");
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return { name: file.name.slice(0, 120), type, data: `data:${type};base64,${btoa(binary)}` };
   });
 }
 

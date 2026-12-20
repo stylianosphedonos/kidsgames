@@ -14,28 +14,48 @@ import {
   formatCode,
   type LessonPlan,
 } from "../lib/lessonCode";
-import { checkSchoolPin, clearSchool, pinShape, setSchoolPin } from "../lib/school";
+import { checkSchoolPin, clearSchool, PIN_MAX, pinCheckShape, pinShape, setSchoolPin } from "../lib/school";
+import { readGuard, waitMs, writeGuard } from "../lib/guard";
+import { grownUpPair, grownUpPairAgain } from "../lib/grownup";
 import { useProfile } from "../lib/progress";
 import { Brand } from "../components/Logo";
 import { PrivacyLink } from "../components/PrivacyLink";
 
-function grownUpQuestion(): [number, number] {
-  const pick = () => 6 + Math.floor(Math.random() * 7);
-  return [pick(), pick()];
+function digits(value: string): string {
+  return value.replace(/\D/g, "").slice(0, PIN_MAX);
 }
 
-function digits(value: string): string {
-  return value.replace(/\D/g, "").slice(0, 4);
+async function noteGrownUp(ok: boolean): Promise<"ok" | "wrong" | "locked"> {
+  const lock = await readGuard();
+  if (lock.grownUntil > Date.now()) return "locked";
+  if (ok) {
+    await writeGuard({ grownFails: 0, grownUntil: 0 });
+    return "ok";
+  }
+  const fails = lock.grownFails + 1;
+  const wait = waitMs(fails, 3);
+  await writeGuard({ grownFails: fails, grownUntil: wait ? Date.now() + wait : 0 });
+  return wait ? "locked" : "wrong";
 }
 
 export function EnableSchool({ onCancel }: { onCancel: () => void }) {
   const { t } = useI18n();
-  const [[left, right], setQuestion] = useState(grownUpQuestion);
+  const [first, setFirst] = useState(grownUpPair);
+  const [second, setSecond] = useState(() => grownUpPairAgain(first));
   const [answer, setAnswer] = useState("");
+  const [answerTwo, setAnswerTwo] = useState("");
   const [pin, setPin] = useState("");
   const [again, setAgain] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  function refreshQuestions() {
+    const next = grownUpPair();
+    setFirst(next);
+    setSecond(grownUpPairAgain(next));
+    setAnswer("");
+    setAnswerTwo("");
+  }
 
   return (
     <div className="shell narrow">
@@ -52,12 +72,6 @@ export function EnableSchool({ onCancel }: { onCancel: () => void }) {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (Number(answer.trim()) !== left * right) {
-              setError(t.errGrownUp);
-              setAnswer("");
-              setQuestion(grownUpQuestion());
-              return;
-            }
             if (!pinShape(pin)) {
               setError(t.schoolPinShort);
               return;
@@ -67,13 +81,22 @@ export function EnableSchool({ onCancel }: { onCancel: () => void }) {
               return;
             }
             setBusy(true);
-            void setSchoolPin(pin)
+            void (async () => {
+              const ok = Number(answer.trim()) === first[0] * first[1] && Number(answerTwo.trim()) === second[0] * second[1];
+              const gate = await noteGrownUp(ok);
+              if (gate !== "ok") {
+                setError(gate === "locked" ? t.errLocked : t.errGrownUp);
+                refreshQuestions();
+                return;
+              }
+              await setSchoolPin(pin);
+            })()
               .catch(() => setError(t.errGeneric))
               .finally(() => setBusy(false));
           }}
         >
           <label className="field">
-            <span className="label">{fill(t.grownUpQuestion, { left, right })}</span>
+            <span className="label">{fill(t.grownUpQuestion, { left: first[0], right: first[1] })}</span>
             <input
               className="text-input"
               inputMode="numeric"
@@ -83,12 +106,22 @@ export function EnableSchool({ onCancel }: { onCancel: () => void }) {
             />
           </label>
           <label className="field">
+            <span className="label">{fill(t.grownUpQuestionTwo, { left: second[0], right: second[1] })}</span>
+            <input
+              className="text-input"
+              inputMode="numeric"
+              autoComplete="off"
+              value={answerTwo}
+              onChange={(event) => setAnswerTwo(event.target.value)}
+            />
+          </label>
+          <label className="field">
             <span className="label">{t.schoolPin}</span>
             <input
               className="text-input pin-input"
               inputMode="numeric"
               autoComplete="off"
-              maxLength={4}
+              maxLength={PIN_MAX}
               value={pin}
               onChange={(event) => setPin(digits(event.target.value))}
             />
@@ -100,7 +133,7 @@ export function EnableSchool({ onCancel }: { onCancel: () => void }) {
               className="text-input pin-input"
               inputMode="numeric"
               autoComplete="off"
-              maxLength={4}
+              maxLength={PIN_MAX}
               value={again}
               onChange={(event) => setAgain(digits(event.target.value))}
             />
@@ -145,7 +178,7 @@ export function PinGate({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (!pinShape(pin) || busy) return;
+              if (!pinCheckShape(pin) || busy) return;
               setBusy(true);
               void checkSchoolPin(pin)
                 .then((result) => {
@@ -164,13 +197,13 @@ export function PinGate({
                 className="text-input pin-input"
                 inputMode="numeric"
                 autoComplete="off"
-                maxLength={4}
+                maxLength={PIN_MAX}
                 value={pin}
                 onChange={(event) => setPin(digits(event.target.value))}
               />
             </label>
             {error && <p className="feedback bad">{error}</p>}
-            <button className="primary" type="submit" disabled={busy || pin.length !== 4}>
+            <button className="primary" type="submit" disabled={busy || !pinCheckShape(pin)}>
               {t.continue}
             </button>
           </form>
@@ -459,7 +492,17 @@ function TeacherDesk({ onBegin, onBack }: { onBegin: (plan: LessonPlan) => void;
                 <button type="button" className="ghost" onClick={() => setClosing(false)}>
                   {t.stay}
                 </button>
-                <button type="button" className="primary danger" onClick={() => clearSchool()}>
+                <button
+                  type="button"
+                  className="primary danger"
+                  onClick={() => {
+                    try {
+                      clearSchool();
+                    } catch {
+                      setError(t.schoolWrong);
+                    }
+                  }}
+                >
                   {t.schoolClose}
                 </button>
               </div>

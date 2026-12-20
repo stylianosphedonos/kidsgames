@@ -429,6 +429,7 @@ function NewHomework({ room, students, run }: { room: Room; students: Student[];
             {t.hwAttachPick}
             <input
               type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
               hidden
               onChange={(event) => {
                 const file = event.target.files?.[0];

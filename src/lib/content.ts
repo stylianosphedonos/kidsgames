@@ -100,22 +100,42 @@ export function isSaved(content: SavedContent): boolean {
   return snapshot(content) === savedKey;
 }
 
+function looksLikeContent(data: SavedContent | null | undefined): data is SavedContent {
+  if (!data || !Array.isArray(data.topics) || data.topics.length === 0 || data.topics.length > 400) return false;
+  return data.topics.every((topic) => {
+    if (!topic || typeof topic !== "object") return false;
+    if (typeof topic.id !== "string" || topic.id.length > 80) return false;
+    if (!GRADES.some((grade) => grade.id === topic.grade)) return false;
+    if (!SUBJECTS.some((subject) => subject.id === topic.subject) && topic.subject !== "mixed") return false;
+    if (typeof topic.title !== "string" || typeof topic.skill !== "string" || typeof topic.lesson !== "string") return false;
+    if (topic.title.length > 120 || topic.lesson.length > 4000) return false;
+    return Array.isArray(topic.questions) && topic.questions.length > 0 && topic.questions.length <= 40;
+  });
+}
+
 export async function loadContent() {
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}content.json`, { cache: "no-store" });
     if (!response.ok) return;
     const data = (await response.json()) as SavedContent;
-    if (!data || !Array.isArray(data.topics)) return;
-    publishContent({ topics: data.topics, focuses: data.focuses ?? {}, focusesEn: data.focusesEn ?? {} }, true);
+    if (!looksLikeContent(data)) return;
+    const content = { topics: data.topics, focuses: data.focuses ?? {}, focusesEn: data.focusesEn ?? {} };
+    if (validateContent(cleanContent(content)).length > 0) return;
+    publishContent(content, true);
   } catch {
     /* keep the built-in curriculum */
   }
 }
 
+function devHeaders(): HeadersInit {
+  const token = import.meta.env.FAROS_DEV_TOKEN;
+  return token ? { "Content-Type": "application/json", "X-Faros-Dev": token } : { "Content-Type": "application/json" };
+}
+
 export async function saveContent(content: SavedContent) {
   const response = await fetch("/api/content", {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: devHeaders(),
     body: JSON.stringify(content),
   });
   if (!response.ok) {
@@ -125,7 +145,7 @@ export async function saveContent(content: SavedContent) {
 }
 
 export async function resetContent() {
-  const response = await fetch("/api/content", { method: "DELETE" });
+  const response = await fetch("/api/content", { method: "DELETE", headers: devHeaders() });
   if (!response.ok) {
     throw new Error(t().restoreNeedsDev);
   }

@@ -12,6 +12,7 @@ export function Privacy({ onClose }: { onClose: () => void }) {
       <iframe
         className="privacy-frame"
         title={t.privacy}
+        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
         src={`${import.meta.env.BASE_URL}privacy/index.html`}
       />
     </div>

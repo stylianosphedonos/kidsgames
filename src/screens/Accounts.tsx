@@ -6,6 +6,7 @@ import {
   kidLimit,
   MAX_KIDS,
   setKidLimit,
+  PASSWORD_MIN,
   setPassword as replacePassword,
   useAccounts,
   useSession,
@@ -171,6 +172,7 @@ export function Accounts() {
             <span className="label">{t.password}</span>
             <input className="text-input" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
           </label>
+          <p className="fine">{fill(t.adminPasswordHint, { count: PASSWORD_MIN })}</p>
           <label className="field">
             <span className="label">{t.passwordAgain}</span>
             <input className="text-input" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />

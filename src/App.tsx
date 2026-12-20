@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { getTopic } from "./data/curriculum";
 import type { GradeId } from "./data/types";
-import { kidLimit, logout, useAccounts, useSession } from "./lib/auth";
+import { kidLimit, logout, useSession } from "./lib/auth";
 import { useContentVersion } from "./lib/content";
 import { fill, useI18n } from "./lib/i18n";
 import { gradeCopy } from "./lib/labels";
@@ -111,7 +111,6 @@ export default function App() {
   const profile = useProfile();
   const children = useChildren();
   const session = useSession();
-  const hasParent = useAccounts().some((account) => account.role === "parent");
   const school = useSchoolOn();
   const { locale, t } = useI18n();
   useContentVersion();
@@ -119,7 +118,6 @@ export default function App() {
   const [admin, setAdmin] = useState(() => window.location.hash === "#admin" && !schoolOn());
   const [privacy, setPrivacy] = useState(() => window.location.hash === "#privacy");
   const [enabling, setEnabling] = useState(false);
-  const [pickedGate, setPickedGate] = useState(false);
   const [phase, dispatch] = useReducer(reducePhase, { name: "idle" });
   const lesson = lessonOf(phase);
   const summary = phase.name === "summary" ? phase.sitting : null;
@@ -290,7 +288,7 @@ export default function App() {
     return (
       <Login
         role="parent"
-        register={view.register}
+        register={false}
         onCancel={() => setView({ name: "home" })}
         onSuccess={() => setView({ name: "home" })}
         onSchool={() => setEnabling(true)}
@@ -300,20 +298,9 @@ export default function App() {
 
   if (!profile) {
     if (session?.role !== "parent") {
-      if (!hasParent && !pickedGate) {
-        return (
-          <Login
-            role="parent"
-            register
-            onCancel={() => setPickedGate(true)}
-            onSuccess={() => setView({ name: "home" })}
-            onSchool={() => setEnabling(true)}
-          />
-        );
-      }
       return (
         <StartGate
-          onParent={(register) => setView({ name: "parent", register })}
+          onParent={() => setView({ name: "parent", register: false })}
           onAdmin={openAdmin}
           onSchool={() => setEnabling(true)}
         />
