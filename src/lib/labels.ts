@@ -1,7 +1,7 @@
 import type { GradeId, SubjectId } from "../data/types";
 import { AVATARS, GRADES } from "../data/grades";
 import { getFocuses } from "./content";
-import { t, type Copy } from "./i18n";
+import { catalog, t, type Copy } from "./i18n";
 
 const gradeKey = {
   a: "gradeA",
@@ -12,16 +12,20 @@ const gradeKey = {
   st: "gradeSt",
 } as const;
 
+export function defaultFocus(id: GradeId, copy: Copy = t()): string {
+  return copy[gradeKey[id]][2];
+}
+
 export function gradeCopy(id: GradeId, copy: Copy = t()) {
   const base = GRADES.find((grade) => grade.id === id);
   const [label, title, focus] = copy[gradeKey[id]];
-  const stored = getFocuses()[id];
+  const stored = getFocuses(copy === catalog("en") ? "en" : "el")[id];
   return {
     id,
     label,
     title,
     ages: base?.ages ?? "",
-    focus: stored && stored !== base?.focus ? stored : focus,
+    focus: stored && stored !== focus ? stored : focus,
   };
 }
 

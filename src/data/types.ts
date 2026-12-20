@@ -65,6 +65,14 @@ export type Topic = {
   emoji: string;
   lesson: string;
   questions: Question[];
+  en?: EnglishCopy;
+};
+
+export type EnglishCopy = {
+  title: string;
+  skill: string;
+  lesson: string;
+  questions: Question[];
 };
 
 export type Grade = {
@@ -78,4 +86,5 @@ export type Grade = {
 export type SavedContent = {
   topics: Topic[];
   focuses?: Partial<Record<GradeId, string>>;
+  focusesEn?: Partial<Record<GradeId, string>>;
 };

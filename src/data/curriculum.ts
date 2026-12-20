@@ -13,6 +13,7 @@ import { wave6EnTopics } from "../i18n/topics.wave6.en";
 import { wave7EnTopics } from "../i18n/topics.wave7.en";
 import { getTopics } from "../lib/content";
 import { getLocale } from "../lib/i18n";
+import { localizeTopic } from "../lib/localize";
 import { seededShuffle } from "../lib/random";
 
 // Original exercises for Cyprus primary school. Language and maths come
@@ -121,11 +122,17 @@ assertEnglish(bundledTopics);
 assertNoDuplicates(bundledTopics, englishCopy);
 assertNoDuplicates(englishTopics, {});
 
+// English mode swaps the built-in Greek language games for English ones, but keeps every topic made in admin.
 function playable(): Topic[] {
   const topics = getTopics();
   if (getLocale() !== "en") return topics;
-  return [...topics.filter((topic) => topic.subject !== "language"), ...englishTopics];
+  return [
+    ...topics.filter((topic) => topic.subject !== "language" || !bundledIds.has(topic.id)),
+    ...englishTopics,
+  ];
 }
+
+const bundledIds = new Set(bundledTopics.map((topic) => topic.id));
 
 export function topicsFor(grade: GradeId, subject: SubjectId): Topic[] {
   return playable().filter((topic) => topic.grade === grade && topic.subject === subject);
@@ -134,10 +141,10 @@ export function topicsFor(grade: GradeId, subject: SubjectId): Topic[] {
 export function dailyTopic(grade: GradeId, date: string): Topic {
   const language = playable()
     .filter((topic) => topic.grade === grade && topic.subject === "language")
-    .flatMap((topic) => topic.questions);
+    .flatMap((topic) => localizeTopic(topic).questions);
   const maths = playable()
     .filter((topic) => topic.grade === grade && topic.subject === "maths")
-    .flatMap((topic) => topic.questions);
+    .flatMap((topic) => localizeTopic(topic).questions);
   const languageCount = Math.min(Number(date.slice(-1)) % 2 === 0 ? 3 : 2, language.length);
   const mathCount = Math.min(5 - languageCount, maths.length);
   const picked = [

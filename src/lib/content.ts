@@ -1,13 +1,17 @@
 import { useSyncExternalStore } from "react";
 import { GRADES, SUBJECTS } from "../data/grades";
-import { fill, t } from "./i18n";
+import { fill, t, type Locale } from "./i18n";
 import { bundledTopics } from "../data/bundled";
-import type { Grade, GradeId, Question, SavedContent, Topic } from "../data/types";
+import type { EnglishCopy, Grade, GradeId, Question, SavedContent, Topic } from "../data/types";
+
+type Focuses = Partial<Record<GradeId, string>>;
 
 let topics: Topic[] | undefined;
-let focuses: Partial<Record<GradeId, string>> = {};
+let focuses: Focuses = {};
+let focusesEn: Focuses = {};
 let savedTopics: Topic[] | undefined;
-let savedFocuses: Partial<Record<GradeId, string>> = {};
+let savedFocuses: Focuses = {};
+let savedFocusesEn: Focuses = {};
 let savedKey: string | undefined;
 let version = 0;
 const listeners = new Set<() => void>();
@@ -19,13 +23,21 @@ function ensure() {
   savedKey = snapshot({ topics: bundledTopics, focuses: {} });
 }
 
-function snapshot(content: SavedContent): string {
-  const ordered: Record<string, string> = {};
-  for (const key of Object.keys(content.focuses ?? {}).sort()) {
-    const value = content.focuses?.[key as GradeId];
-    if (value) ordered[key] = value;
+function ordered(map: Focuses | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const key of Object.keys(map ?? {}).sort()) {
+    const value = map?.[key as GradeId];
+    if (value) result[key] = value;
   }
-  return JSON.stringify({ topics: content.topics, focuses: ordered });
+  return result;
+}
+
+function snapshot(content: SavedContent): string {
+  return JSON.stringify({
+    topics: content.topics,
+    focuses: ordered(content.focuses),
+    focusesEn: ordered(content.focusesEn),
+  });
 }
 
 function emit() {
@@ -38,9 +50,9 @@ export function getTopics(): Topic[] {
   return topics ?? bundledTopics;
 }
 
-export function getFocuses(): Partial<Record<GradeId, string>> {
+export function getFocuses(locale: Locale = "el"): Focuses {
   ensure();
-  return focuses;
+  return locale === "en" ? focusesEn : focuses;
 }
 
 export function useContentVersion(): number {
@@ -65,10 +77,12 @@ export function useGrades(): Grade[] {
 export function publishContent(content: SavedContent, markSaved: boolean) {
   topics = content.topics;
   focuses = content.focuses ?? {};
+  focusesEn = content.focusesEn ?? {};
   if (markSaved) {
     savedTopics = content.topics;
     savedFocuses = focuses;
-    savedKey = snapshot({ topics, focuses });
+    savedFocusesEn = focusesEn;
+    savedKey = snapshot({ topics, focuses, focusesEn });
   }
   emit();
 }
@@ -77,6 +91,7 @@ export function revertContent() {
   ensure();
   topics = savedTopics ?? bundledTopics;
   focuses = savedFocuses;
+  focusesEn = savedFocusesEn;
   emit();
 }
 
@@ -91,7 +106,7 @@ export async function loadContent() {
     if (!response.ok) return;
     const data = (await response.json()) as SavedContent;
     if (!data || !Array.isArray(data.topics)) return;
-    publishContent({ topics: data.topics, focuses: data.focuses ?? {} }, true);
+    publishContent({ topics: data.topics, focuses: data.focuses ?? {}, focusesEn: data.focusesEn ?? {} }, true);
   } catch {
     /* keep the built-in curriculum */
   }
@@ -114,7 +129,7 @@ export async function resetContent() {
   if (!response.ok) {
     throw new Error(t().restoreNeedsDev);
   }
-  publishContent({ topics: structuredClone(bundledTopics), focuses: {} }, true);
+  publishContent({ topics: structuredClone(bundledTopics), focuses: {}, focusesEn: {} }, true);
 }
 
 export function blankQuestion(kind: Question["kind"]): Question {
@@ -130,7 +145,7 @@ export function blankQuestion(kind: Question["kind"]): Question {
     case "order":
       return { kind: "order", prompt: "", parts: ["", ""], why: "", join: "word" };
     case "input":
-      return { kind: "input", prompt: "", answers: [""], why: "", placeholder: "Αριθμός" };
+      return { kind: "input", prompt: "", answers: [""], why: "", placeholder: t().numberPlaceholder };
   }
 }
 
@@ -144,97 +159,144 @@ export function changeKind(question: Question, kind: Question["kind"]): Question
   return { ...next, prompt: question.prompt, why: question.why };
 }
 
+function cleanQuestion(question: Question): Question {
+  const why = question.why.trim();
+  const prompt = question.prompt.trim();
+  if (question.kind === "choice" || question.kind === "multi") {
+    return { ...question, prompt, why, options: question.options.map((option) => option.trim()) };
+  }
+  if (question.kind === "input") {
+    return {
+      ...question,
+      prompt,
+      why,
+      answers: question.answers.map((answer) => answer.trim()).filter(Boolean),
+    };
+  }
+  if (question.kind === "match") {
+    return {
+      ...question,
+      prompt,
+      why,
+      pairs: question.pairs.map(([left, right]) => [left.trim(), right.trim()] as [string, string]),
+    };
+  }
+  if (question.kind === "order") {
+    return { ...question, prompt, why, parts: question.parts.map((part) => part.trim()) };
+  }
+  return { ...question, prompt, why };
+}
+
+function cleanEnglish(en: EnglishCopy): EnglishCopy {
+  return {
+    title: en.title.trim(),
+    skill: en.skill.trim(),
+    lesson: en.lesson.trim(),
+    questions: en.questions.map(cleanQuestion),
+  };
+}
+
+function isBlank(question: Question | undefined): boolean {
+  return !question || (!question.prompt && !question.why);
+}
+
+function fillFrom(own: Question[], other: Question[]): Question[] {
+  return Array.from({ length: Math.max(own.length, other.length) }, (_, index) =>
+    isBlank(own[index]) && !isBlank(other[index]) ? structuredClone(other[index]) : (own[index] ?? structuredClone(other[index])),
+  );
+}
+
+// Whatever is written in only one language shows in the other too, until someone translates it.
+function cleanTopic(topic: Topic): Topic {
+  const base: Topic = {
+    ...topic,
+    title: topic.title.trim(),
+    skill: topic.skill.trim(),
+    emoji: topic.emoji.trim() || "✨",
+    lesson: topic.lesson.trim(),
+    questions: topic.questions.map(cleanQuestion),
+  };
+  if (!topic.en) return base;
+  const en = cleanEnglish(topic.en);
+  return {
+    ...base,
+    title: base.title || en.title,
+    skill: base.skill || en.skill,
+    lesson: base.lesson || en.lesson,
+    questions: fillFrom(base.questions, en.questions),
+    en: {
+      title: en.title || base.title,
+      skill: en.skill || base.skill,
+      lesson: en.lesson || base.lesson,
+      questions: fillFrom(en.questions, base.questions),
+    },
+  };
+}
+
 export function cleanContent(content: SavedContent): SavedContent {
   return {
     focuses: content.focuses,
-    topics: content.topics.map((topic) => ({
-      ...topic,
-      title: topic.title.trim(),
-      skill: topic.skill.trim(),
-      emoji: topic.emoji.trim() || "✨",
-      lesson: topic.lesson.trim(),
-      questions: topic.questions.map((question) => {
-        const why = question.why.trim();
-        const prompt = question.prompt.trim();
-        if (question.kind === "choice" || question.kind === "multi") {
-          return { ...question, prompt, why, options: question.options.map((option) => option.trim()) };
-        }
-        if (question.kind === "input") {
-          return {
-            ...question,
-            prompt,
-            why,
-            answers: question.answers.map((answer) => answer.trim()).filter(Boolean),
-          };
-        }
-        if (question.kind === "match") {
-          return {
-            ...question,
-            prompt,
-            why,
-            pairs: question.pairs.map(([left, right]) => [left.trim(), right.trim()] as [string, string]),
-          };
-        }
-        if (question.kind === "order") {
-          return { ...question, prompt, why, parts: question.parts.map((part) => part.trim()) };
-        }
-        return { ...question, prompt, why };
-      }),
-    })),
+    focusesEn: content.focusesEn,
+    topics: content.topics.map(cleanTopic),
   };
 }
 
 export function validateContent(content: SavedContent): string[] {
-  const copy = t();
   const issues: string[] = [];
   const ids = new Set<string>();
   for (const topic of content.topics) {
-    const name = topic.title.trim() || topic.id;
-    if (!topic.title.trim()) issues.push(fill(copy.errNoTitle, { id: topic.id }));
-    if (ids.has(topic.id)) issues.push(fill(copy.errDupId, { id: topic.id }));
+    if (ids.has(topic.id)) issues.push(fill(t().errDupId, { id: topic.id }));
     ids.add(topic.id);
-    if (!SUBJECTS.some((item) => item.id === topic.subject)) {
-      issues.push(fill(copy.errSubject, { name }));
-    }
-    if (topic.questions.length === 0) issues.push(fill(copy.errNoQuestions, { name }));
-    topic.questions.forEach((question, index) => {
-      const where = fill(copy.errWhere, { name, n: index + 1 });
-      if (!question.prompt.trim()) issues.push(fill(copy.errPrompt, { where }));
-      if (!question.why.trim()) issues.push(fill(copy.errWhy, { where }));
-      if (question.kind === "choice") {
-        if (question.options.length < 2 || question.options.some((option) => !option.trim())) {
-          issues.push(fill(copy.errOptions, { where }));
-        }
-        if (question.answer < 0 || question.answer >= question.options.length) {
-          issues.push(fill(copy.errAnswer, { where }));
-        }
-      }
-      if (question.kind === "multi") {
-        if (question.options.length < 2 || question.options.some((option) => !option.trim())) {
-          issues.push(fill(copy.errFillOptions, { where }));
-        }
-        if (question.answers.length < 1) issues.push(fill(copy.errMulti, { where }));
-      }
-      if (question.kind === "match") {
-        if (question.pairs.length < 2 || question.pairs.some(([left, right]) => !left.trim() || !right.trim())) {
-          issues.push(fill(copy.errPairs, { where }));
-        }
-      }
-      if (question.kind === "bonds") {
-        if (question.pairs.length < 1) issues.push(fill(copy.errBonds, { where }));
-        for (const [left, right] of question.pairs) {
-          if (left + right !== question.target) {
-            issues.push(fill(copy.errSum, { where, left, right, target: question.target }));
-          }
-        }
-      }
-      if (question.kind === "order" && (question.parts.length < 2 || question.parts.some((part) => !part.trim()))) {
-        issues.push(fill(copy.errOrder, { where }));
-      }
-      if (question.kind === "input" && question.answers.every((answer) => !answer.trim())) {
-        issues.push(fill(copy.errInput, { where }));
-      }
-    });
+    validateTopic(topic, issues);
+    if (topic.en) validateTopic({ ...topic, ...topic.en }, issues);
   }
   return issues;
+}
+
+function validateTopic(topic: Topic, issues: string[]) {
+  const copy = t();
+  const name = topic.title.trim() || topic.id;
+  if (!topic.title.trim()) issues.push(fill(copy.errNoTitle, { id: topic.id }));
+  if (!SUBJECTS.some((item) => item.id === topic.subject)) {
+    issues.push(fill(copy.errSubject, { name }));
+  }
+  if (topic.questions.length === 0) issues.push(fill(copy.errNoQuestions, { name }));
+  topic.questions.forEach((question, index) => {
+    const where = fill(copy.errWhere, { name, n: index + 1 });
+    if (!question.prompt.trim()) issues.push(fill(copy.errPrompt, { where }));
+    if (!question.why.trim()) issues.push(fill(copy.errWhy, { where }));
+    if (question.kind === "choice") {
+      if (question.options.length < 2 || question.options.some((option) => !option.trim())) {
+        issues.push(fill(copy.errOptions, { where }));
+      }
+      if (question.answer < 0 || question.answer >= question.options.length) {
+        issues.push(fill(copy.errAnswer, { where }));
+      }
+    }
+    if (question.kind === "multi") {
+      if (question.options.length < 2 || question.options.some((option) => !option.trim())) {
+        issues.push(fill(copy.errFillOptions, { where }));
+      }
+      if (question.answers.length < 1) issues.push(fill(copy.errMulti, { where }));
+    }
+    if (question.kind === "match") {
+      if (question.pairs.length < 2 || question.pairs.some(([left, right]) => !left.trim() || !right.trim())) {
+        issues.push(fill(copy.errPairs, { where }));
+      }
+    }
+    if (question.kind === "bonds") {
+      if (question.pairs.length < 1) issues.push(fill(copy.errBonds, { where }));
+      for (const [left, right] of question.pairs) {
+        if (left + right !== question.target) {
+          issues.push(fill(copy.errSum, { where, left, right, target: question.target }));
+        }
+      }
+    }
+    if (question.kind === "order" && (question.parts.length < 2 || question.parts.some((part) => !part.trim()))) {
+      issues.push(fill(copy.errOrder, { where }));
+    }
+    if (question.kind === "input" && question.answers.every((answer) => !answer.trim())) {
+      issues.push(fill(copy.errInput, { where }));
+    }
+  });
 }

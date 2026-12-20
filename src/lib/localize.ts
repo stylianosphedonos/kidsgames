@@ -78,6 +78,7 @@ export function localizeQuestion(question: Question, locale: Locale = getLocale(
 
 export function localizeTopic(topic: Topic, locale: Locale = getLocale()): Topic {
   if (locale === "el") return topic;
+  if (topic.en) return { ...topic, ...topic.en };
   if (topic.id.startsWith("daily-")) {
     const copy = catalog(locale);
     return {
