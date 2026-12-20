@@ -164,6 +164,10 @@ export function useChildren(): Profile[] {
   return useSyncExternalStore(subscribe, () => visible, () => emptyChildren);
 }
 
+export function useAllChildren(): Profile[] {
+  return useSyncExternalStore(subscribe, () => store.children, () => emptyChildren);
+}
+
 let counted: Profile[] | null = null;
 let counts: Record<string, number> = {};
 

@@ -19,6 +19,7 @@ import { fill, useI18n, type Copy } from "../lib/i18n";
 import { isImageAvatar } from "../lib/avatar";
 import { avatarLabel, gradeCopy, subjectLabel } from "../lib/labels";
 import { Accounts } from "./Accounts";
+import { Finance } from "./Finance";
 import {
   clearProfile,
   gradeStars,
@@ -83,7 +84,7 @@ function AdminDesk({
 }) {
   const profile = useProfile();
   const { t } = useI18n();
-  const [tab, setTab] = useState<"topics" | "grades" | "child" | "accounts">("topics");
+  const [tab, setTab] = useState<"topics" | "grades" | "child" | "accounts" | "finance">("topics");
   const [topics, setTopics] = useState<Topic[]>(() => structuredClone(getTopics()));
   const [focuses, setFocuses] = useState(focusMap);
   const [grade, setGrade] = useState<GradeId>(profile?.grade ?? "a");
@@ -228,6 +229,7 @@ function AdminDesk({
               ["grades", t.grades],
               ["child", t.child],
               ["accounts", t.accounts],
+              ["finance", t.finance],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -368,8 +370,9 @@ function AdminDesk({
 
         {tab === "child" && <ChildPanel confirmClear={confirmClear} setConfirmClear={setConfirmClear} />}
         {tab === "accounts" && <Accounts />}
+        {tab === "finance" && <Finance />}
 
-        {tab !== "accounts" && <section className="panel danger-zone">
+        {tab !== "accounts" && tab !== "finance" && <section className="panel danger-zone">
           {!confirmReset ? (
             <button type="button" className="ghost danger" onClick={() => setConfirmReset(true)}>
               {t.restore}

@@ -221,6 +221,10 @@ function signedInAdmin(): boolean {
   return accounts.some((account) => account.id === sessionId && account.role === "admin");
 }
 
+export function isAdminSession(): boolean {
+  return signedInAdmin();
+}
+
 export function kidLimit(account: Pick<PublicAccount, "maxKids"> | null | undefined): number {
   return account?.maxKids ?? DEFAULT_KIDS;
 }
