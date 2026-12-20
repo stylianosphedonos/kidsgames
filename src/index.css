@@ -608,7 +608,32 @@ select.text-input { font-size: 1rem; min-height: 52px; }
 }
 .pair-row .text-input { min-height: 48px; }
 .issues { display: grid; gap: 6px; color: var(--bad); }
-.account-list { display: grid; }
+.account-list { display: grid; gap: 10px; }
+.account-group { display: grid; gap: 10px; margin-top: 18px; }
+.account-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.account-group h3 { margin: 0; font-size: 1.05rem; }
+.account-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.account-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.account-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .account-row {
   display: flex;
   justify-content: space-between;
@@ -620,6 +645,7 @@ select.text-input { font-size: 1rem; min-height: 52px; }
 .account-row .actions { justify-content: flex-end; }
 .kid-limit { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .kid-limit .ghost.slim { min-width: 44px; }
+.account-form { display: grid; gap: 10px; }
 
 .finance h2 { margin: 0; }
 .finance .grow { flex: 1; min-width: 180px; }
@@ -860,6 +886,8 @@ select.text-input { font-size: 1rem; min-height: 52px; }
   .pair-row .text-input { width: 100%; min-width: 0; }
   .account-row { flex-direction: column; align-items: stretch; }
   .account-row .actions { justify-content: stretch; }
+  .account-card-top, .account-tools, .account-group-head { align-items: stretch; }
+  .kid-limit { margin-left: 0; }
   .question-card .admin-row > select.text-input { flex: 1 1 100%; }
   .emoji-field { width: auto; }
   .match .option { font-size: 1rem; min-height: 52px; }

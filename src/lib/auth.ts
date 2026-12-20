@@ -329,8 +329,15 @@ export async function createAccount(input: {
   if (input.role === "admin" && hasAdmin() && !signedInAdmin()) throw new Error("auth.admin");
   accounts = [...accounts, account];
   emitAccounts();
-  if (firstAdmin) await createVault(account.id, input.password);
-  else if (input.role === "admin") await wrapVaultFor(account.id, input.password);
+  try {
+    if (firstAdmin) await createVault(account.id, input.password);
+    else if (input.role === "admin") await wrapVaultFor(account.id, input.password);
+  } catch (reason) {
+    accounts = accounts.filter((item) => item.id !== account.id);
+    if (input.role === "admin") dropVaultWrap(account.id);
+    emitAccounts();
+    throw reason;
+  }
   return account.id;
 }
 
